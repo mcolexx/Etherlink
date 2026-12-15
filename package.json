@@ -1,0 +1,26 @@
+{
+  "name": "etherlink",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "type": "module",
+  "description": "EtherLink: direct laptop-to-laptop file transfer over an Ethernet cable.",
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "cli": "tsx apps/cli/src/index.ts",
+    "spike:discovery": "node scripts/spike-a-discovery.mjs",
+    "spike:throughput": "node scripts/spike-b-throughput.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "turbo": "^2.11.14",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
