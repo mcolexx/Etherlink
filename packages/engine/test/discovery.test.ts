@@ -1,7 +1,9 @@
+import { EventEmitter } from "node:events";
 import { DISCOVERY_MAGIC, type DiscoveryAnnouncement } from "@etherlink/protocol";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type AdapterFacts,
+  formatInterfaceSelector,
   formatPeerAddress,
   isLinkLocalIpv6,
   parseZoneId,
@@ -11,6 +13,51 @@ import {
   UdpDiscoveryService,
   type UsableAdapter,
 } from "../src/index.js";
+
+const sockets = vi.hoisted(() => ({
+  created: [] as Array<{
+    memberships: Array<[string, string | undefined]>;
+    multicastInterfaces: string[];
+    sends: Array<{ port: number; group: string }>;
+  }>,
+}));
+
+vi.mock("node:dgram", () => ({
+  default: {
+    createSocket: () => {
+      const record = {
+        memberships: [] as Array<[string, string | undefined]>,
+        multicastInterfaces: [] as string[],
+        sends: [] as Array<{ port: number; group: string }>,
+      };
+      sockets.created.push(record);
+      const socket = new EventEmitter() as EventEmitter & Record<string, unknown>;
+      socket.on = EventEmitter.prototype.on.bind(socket);
+      socket.bind = (port: number, _host: string, callback?: () => void) => {
+        void port;
+        callback?.();
+      };
+      socket.addMembership = (group: string, iface?: string) => {
+        record.memberships.push([group, iface]);
+      };
+      socket.setMulticastInterface = (iface: string) => {
+        record.multicastInterfaces.push(iface);
+      };
+      socket.setMulticastTTL = () => true;
+      socket.send = (
+        _payload: Buffer,
+        port: number,
+        group: string,
+        callback?: (err: null) => void,
+      ) => {
+        record.sends.push({ port, group });
+        callback?.(null);
+      };
+      socket.close = (callback?: () => void) => callback?.();
+      return socket;
+    },
+  },
+}));
 
 describe("link-local address helpers", () => {
   it("recognizes fe80::/10 addresses with or without a zone suffix", () => {
@@ -35,6 +82,11 @@ describe("link-local address helpers", () => {
   it("formats peer addresses with the local interface index", () => {
     expect(formatPeerAddress("fe80::1%4", 7)).toBe("fe80::1%7");
     expect(formatPeerAddress("fe80::1", 4)).toBe("fe80::1%4");
+  });
+
+  it("formats multicast socket interface arguments with the zone suffix", () => {
+    expect(formatInterfaceSelector("fe80::1", 4)).toBe("fe80::1%4");
+    expect(formatInterfaceSelector("fe80::1%10", 17)).toBe("fe80::1%17");
   });
 });
 
@@ -168,6 +220,56 @@ describe("peerFromAnnouncement", () => {
         selfDeviceId: "me",
       }),
     ).toBeNull();
+  });
+});
+
+describe("UdpDiscoveryService multicast interface scope", () => {
+  beforeEach(() => {
+    sockets.created.length = 0;
+  });
+
+  it("passes each adapter's interface index to membership and multicast send", async () => {
+    const warnings: string[] = [];
+    const service = new UdpDiscoveryService({
+      platform: {
+        listAdapters: async () => [
+          {
+            name: "Ethernet",
+            interfaceIndex: 10,
+            linkLocalAddresses: ["fe80::f694:97cd:1b1d:e09c"],
+            isVirtual: false,
+            isWired: true,
+          },
+          {
+            name: "Wi-Fi",
+            interfaceIndex: 17,
+            linkLocalAddresses: ["fe80::4778:8ddd:a8d0:4ca3"],
+            isVirtual: false,
+            isWired: false,
+          },
+        ],
+      },
+      deviceId: "me",
+      deviceName: "RECEIVER",
+      protocolVersion: 2,
+      transferPort: 47800,
+      onWarning: (message) => warnings.push(message),
+    });
+    await service.start();
+
+    const [receiverSocket, ...senderSockets] = sockets.created;
+    expect(receiverSocket?.memberships).toEqual([
+      ["ff02::1", "fe80::f694:97cd:1b1d:e09c%10"],
+      ["ff02::1", "fe80::4778:8ddd:a8d0:4ca3%17"],
+    ]);
+    expect(senderSockets.map((socket) => socket.multicastInterfaces)).toEqual([
+      ["fe80::f694:97cd:1b1d:e09c%10"],
+      ["fe80::4778:8ddd:a8d0:4ca3%17"],
+    ]);
+    expect(senderSockets.every((socket) => socket.sends.length > 0)).toBe(true);
+    expect(senderSockets[0]?.sends[0]).toEqual({ port: 47801, group: "ff02::1" });
+    expect(warnings).toEqual([]);
+    await service.stop();
   });
 });
 

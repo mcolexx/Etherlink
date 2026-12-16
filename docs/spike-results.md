@@ -32,9 +32,74 @@ Commands and results:
   both sides and the receiver verified both files.
 - No network settings were changed and no admin prompt appeared.
 
+## Partial two-laptop trial (2026-12-16; acceptance not met)
+
+Sender: `Adolla`; wired Ethernet interface index 4, link-local address
+`fe80::3b00:1e0b:1fe9:c47b%4`, link speed 1 Gbps. Wi-Fi was also enabled
+during the later trial.
+
+Receiver: `ROGNOVA`; Ethernet interface index 10, address
+`fe80::f694:97cd:1b1d:e09c%10`, and Ethernet 3 interface index 17, address
+`fe80::4778:8ddd:a8d0:4ca3%17`; both reported 1 Gbps. Wi-Fi was enabled.
+
+- Receiver ran `node apps/cli/dist/index.js receive --port 47800 --dir C:\EtherLinkReceived --auto-accept`.
+- Receiver discovery joined `ff02::1` on `Ethernet`; joins failed with `addMembership EINVAL` on `Ethernet 3` and Wi-Fi.
+- Sender discovery did not find a peer within 5 seconds. Its Wi-Fi multicast join also failed with `addMembership EINVAL`; no Ethernet join warning was reported.
+- Direct TCP to `fe80::4778:8ddd:a8d0:4ca3%4` timed out.
+- Direct TCP to `fe80::f694:97cd:1b1d:e09c%4` succeeded. One 16-byte file was transferred and verified at `C:\EtherLinkReceived\Attempt1`.
+- Sending again without `--host` still did not discover the receiver.
+
+Result: direct IPv6 TCP transfer works on the receiver's `Ethernet` path, but
+automatic discovery has not succeeded. This does not meet the two-laptop
+acceptance test and is not a 5/5 result. The receiver's `Ethernet 3` address
+did not accept the direct connection in this attempt.
+
+The sender's saved `ipconfig /all` snapshots are not identical. In `before.txt`,
+Wi-Fi was disconnected and Ethernet had IPv4 `192.168.0.101`; in `after.txt`,
+Wi-Fi was connected and Ethernet had an autoconfigured IPv4 address
+`169.254.49.83`. Because the adapter states differed between captures, this
+does not establish that EtherLink changed network settings. Repeat the
+before/after comparison with the cable and Wi-Fi in the same state for both
+captures. A receiver `before.txt` was captured, but no matching receiver
+`after.txt` was provided. The no-admin requirement was not conclusively
+verified for this trial.
+
 Not verified yet (needs two laptops): connect within 10 s on 5 of 5 attempts,
 Wi-Fi on, VPN running, Defender firewall on, third-party AV firewall,
 `ipconfig /all` identical before and after. **Spike A acceptance remains pending.**
+
+### Discovery root cause and fix (2026-12-16)
+
+On Windows, Node passes multicast socket interface arguments to libuv. libuv
+parses the argument as an IPv6 address and uses only its zone suffix
+(`%<interface-index>`) as the interface index. It does not match the address to
+an adapter. Phase 3 passed bare link-local addresses (`fe80::...`) to
+`addMembership()` and `setMulticastInterface()`. The zone was 0, so Windows used
+the default interface for the group join and for every announcement send.
+A second join on the same group with interface 0 failed with EINVAL, which
+explains the joins on `Ethernet 3` and Wi-Fi. The one-laptop test passed because
+the laptop had only one usable adapter and the default interface was that
+adapter.
+
+The fix adds `formatInterfaceSelector()` in `packages/engine/src/discovery.ts`.
+Both `addMembership()` and `setMulticastInterface()` now get
+`fe80::...%<local-interface-index>` for each adapter. A regression test in
+`packages/engine/test/discovery.test.ts` checks that two adapters with different
+interface indexes (10 and 17) get their own membership and send interface.
+
+Local check (same laptop, Ethernet index 4 and Wi-Fi index 17): a multicast
+packet sent with `setMulticastInterface("fe80::...%17")` arrives only at a
+socket joined on Wi-Fi with `%17`, and a packet sent with `%4` arrives only at
+the socket joined on Ethernet with `%4`. A sender with a bare link-local
+address sends on the default interface, not on the selected adapter.
+
+After the fix, a CLI discovery run from Adolla found the running receiver on
+ROGNOVA over Wi-Fi (`fe80::63be:5018:6536:dcf6%17:47800`) and transferred 2
+test files (146 KB), all verified. The sender picked Wi-Fi, not Ethernet, so
+this does not confirm the cable path.
+
+Rebuild the CLI on both laptops and repeat the two-laptop trial with Wi-Fi on
+before marking Spike A as passed.
 
 ## Spike A — zero-config discovery
 

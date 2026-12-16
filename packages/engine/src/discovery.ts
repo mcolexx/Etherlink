@@ -63,9 +63,20 @@ export function isLinkLocalIpv6(address: string): boolean {
   return /^fe[89ab][0-9a-f]:/i.test(stripZoneId(address));
 }
 
-/** Format a link-local address for connect(): always includes the zone suffix. */
+/**
+ * Format a link-local address for connect(): always includes the zone suffix.
+ * Multicast socket arguments (addMembership, setMulticastInterface) use the
+ * same form: on Windows libuv reads only the zone suffix as the interface
+ * index. A bare link-local address has zone 0, so the OS picks the default
+ * interface and a second join on the same group fails with EINVAL.
+ */
 export function formatPeerAddress(address: string, interfaceIndex: number): string {
   return `${stripZoneId(address)}%${interfaceIndex}`;
+}
+
+/** Interface argument for addMembership() and setMulticastInterface(). */
+export function formatInterfaceSelector(address: string, interfaceIndex: number): string {
+  return formatPeerAddress(address, interfaceIndex);
 }
 
 /**
@@ -255,8 +266,9 @@ export class UdpDiscoveryService implements DiscoveryService {
         for (const adapter of this.adapters) {
           const address = primaryLinkLocal(adapter);
           if (!address) continue;
+          const selector = formatInterfaceSelector(address, adapter.interfaceIndex);
           try {
-            socket.addMembership(DISCOVERY_GROUP, address);
+            socket.addMembership(DISCOVERY_GROUP, selector);
             joined++;
           } catch (err) {
             this.warn(`could not join ${DISCOVERY_GROUP} on ${adapter.name}: ${errorText(err)}`);
@@ -292,7 +304,7 @@ export class UdpDiscoveryService implements DiscoveryService {
       });
       socket.bind(0, "::", () => {
         try {
-          socket.setMulticastInterface(address);
+          socket.setMulticastInterface(formatInterfaceSelector(address, adapter.interfaceIndex));
           socket.setMulticastTTL(1);
         } catch (err) {
           this.warn(`could not set multicast interface for ${adapter.name}: ${errorText(err)}`);

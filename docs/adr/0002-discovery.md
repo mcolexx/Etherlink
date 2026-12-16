@@ -18,7 +18,10 @@ Discover how the two machines can already reach each other.
    addresses automatically when a link comes up. They are on-link only, with no
    gateway or default route, so they do not compete with Wi-Fi routing.
 2. **Discovery:** UDP multicast to `ff02::1`, per interface. Announcements carry
-   device ID, device name, protocol version, and transfer port.
+   device ID, device name, protocol version, and transfer port. The interface
+   argument for multicast joins and sends must include the zone suffix
+   (`%<interface-index>`). On Windows, libuv uses only that suffix as the
+   interface index; a bare link-local address selects the default interface.
 3. **Connect:** TCP to the peer's `fe80::...%<interface-index>` address (the
    zone suffix is required for link-local addresses; verify Node accepts it on
    Windows in Spike A).
@@ -50,6 +53,9 @@ See `docs/spike-results.md` and `scripts/spike-a-discovery.mjs`.
 Local one-laptop evidence (2026-12-16, Phase 3): per-interface UDP join on
 `ff02::1`, zone-suffix TCP connect to `fe80::...%4`, and a CLI transfer with
 discovery only all work on a real 100 Mbps Ethernet adapter. The virtual
-Hyper-V adapter is ignored (its multicast join fails with `EINVAL`). The
-two-laptop acceptance test is still pending because a second laptop was not
-available.
+Hyper-V adapter is ignored (its multicast join fails with `EINVAL`). A partial
+two-laptop trial (2026-12-16) showed that bare link-local interface arguments
+select the Windows default interface and that a second group join fails with
+`EINVAL`; Phase 3 now passes `fe80::...%<interface-index>` to
+`addMembership()` and `setMulticastInterface()`. The two-laptop acceptance test
+still needs a retest because a second run after the fix was not yet done.
