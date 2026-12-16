@@ -1,6 +1,7 @@
 export * from "./channel.js";
 export * from "./collision.js";
 export * from "./control.js";
+export * from "./discovery.js";
 export * from "./errors.js";
 export * from "./interfaces.js";
 export * from "./journal.js";

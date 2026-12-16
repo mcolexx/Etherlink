@@ -2,14 +2,20 @@ import { describe, expect, it } from "vitest";
 import {
   CHUNK_SIZE,
   type ControlMessage,
+  DISCOVERY_MAGIC,
+  type DiscoveryAnnouncement,
   encodeControlFrame,
   encodeDataFrame,
   FrameDecoder,
   MAX_CONTROL_PAYLOAD,
   MAX_DATA_PAYLOAD,
+  MAX_DISCOVERY_PAYLOAD,
+  PROTOCOL_VERSION,
   ProtocolError,
   parseControlMessage,
+  parseDiscoveryAnnouncement,
   serializeControlMessage,
+  serializeDiscoveryAnnouncement,
 } from "../src/index.js";
 
 describe("frame encoding", () => {
@@ -200,5 +206,61 @@ describe("control messages", () => {
     expect(
       parseControlMessage(JSON.stringify({ type: "accept", sessionId: "", freeBytes: 1 })).ok,
     ).toBe(false);
+  });
+});
+
+describe("discovery announcements", () => {
+  const sample: DiscoveryAnnouncement = {
+    magic: DISCOVERY_MAGIC,
+    protocolVersion: PROTOCOL_VERSION,
+    deviceId: "dev-1",
+    deviceName: "PC",
+    transferPort: 47800,
+  };
+
+  it("round-trips an announcement", () => {
+    const encoded = serializeDiscoveryAnnouncement(sample);
+    expect(encoded.byteLength).toBeLessThanOrEqual(MAX_DISCOVERY_PAYLOAD);
+    expect(parseDiscoveryAnnouncement(encoded)).toEqual({ ok: true, announcement: sample });
+  });
+
+  it("rejects malformed payloads without throwing", () => {
+    expect(parseDiscoveryAnnouncement("{not json")).toEqual({
+      ok: false,
+      error: "invalid_json",
+    });
+    expect(parseDiscoveryAnnouncement(Buffer.from([0xff, 0xfe]))).toEqual({
+      ok: false,
+      error: "invalid_json",
+    });
+    expect(parseDiscoveryAnnouncement("[]").ok).toBe(false);
+    expect(parseDiscoveryAnnouncement("null").ok).toBe(false);
+  });
+
+  it("rejects wrong magic and invalid fields", () => {
+    expect(parseDiscoveryAnnouncement(JSON.stringify({ ...sample, magic: "other" }))).toEqual({
+      ok: false,
+      error: "invalid_fields",
+    });
+    expect(parseDiscoveryAnnouncement(JSON.stringify({ ...sample, transferPort: 0 })).ok).toBe(
+      false,
+    );
+    expect(parseDiscoveryAnnouncement(JSON.stringify({ ...sample, deviceId: "" })).ok).toBe(false);
+    expect(parseDiscoveryAnnouncement(JSON.stringify({ ...sample, protocolVersion: -1 })).ok).toBe(
+      false,
+    );
+  });
+
+  it("rejects payloads over the discovery size cap before parsing", () => {
+    const oversized = `{${"a".repeat(MAX_DISCOVERY_PAYLOAD)}}`;
+    expect(parseDiscoveryAnnouncement(oversized)).toEqual({
+      ok: false,
+      error: "payload_too_large",
+    });
+  });
+
+  it("ignores unknown extra fields for forward compatibility", () => {
+    const parsed = parseDiscoveryAnnouncement(JSON.stringify({ ...sample, futureField: true }));
+    expect(parsed).toEqual({ ok: true, announcement: sample });
   });
 });

@@ -1,10 +1,40 @@
 # Phase 0 spike results
 
-Status: **scripts ready, results pending on two physical laptops.**
+Status: **scripts ready, two-laptop results pending.** Local one-laptop evidence
+was collected during Phase 3 on 2026-12-16; it does not replace the two-laptop
+acceptance test.
 
 Run each spike between two Windows 10/11 laptops joined by one Ethernet cable.
 Write raw evidence (numbers, commands, outputs) below. Nothing in `scripts/` is
 production code.
+
+## Local one-laptop evidence (2026-12-16)
+
+One Windows 11 laptop, no second laptop available. Ethernet adapter: 100 Mbps,
+interface index 4, `fe80::3b00:1e0b:1fe9:c47b%4`. Wi-Fi disconnected. Hyper-V
+`vEthernet (Default Switch)` present (virtual, ignored by discovery). Node v24.21.0.
+
+Commands and results:
+
+- `node scripts/spike-a-discovery.mjs interfaces` ->
+  `Ethernet: fe80::3b00:1e0b:1fe9:c47b%4 · 100 Mbps · 802.3 · Up` and
+  `vEthernet (Default Switch): fe80::95b1:8e23:7294:9c36%35 · 10 Gbps · 802.3 · Up`.
+- UDP join `ff02::1`: succeeded on `Ethernet`; failed on `vEthernet (Default Switch)`
+  with `addMembership EINVAL`. Discovery ignores virtual adapters for this reason.
+- UDP announce/listen on this laptop: announcements from `THIS-PC` were received on
+  Ethernet with sender address `fe80::3b00:1e0b:1fe9:c47b%4`.
+- TCP connect to `fe80::3b00:1e0b:1fe9:c47b%4`: Node accepts the zone suffix. A
+  server bound to `::` accepted the connection (`connected`).
+- CLI end-to-end using discovery only (no `--host`), two processes on one laptop:
+  `receive --port 47800 --dir <temp> --auto-accept` and `send "<temp>/Test Folder"`.
+  Sender discovered the peer at `fe80::3b00:1e0b:1fe9:c47b%4:47800`, printed the
+  100 Mbps slow-link warning, and sent 2 files (300 KB). SHA-256 hashes matched on
+  both sides and the receiver verified both files.
+- No network settings were changed and no admin prompt appeared.
+
+Not verified yet (needs two laptops): connect within 10 s on 5 of 5 attempts,
+Wi-Fi on, VPN running, Defender firewall on, third-party AV firewall,
+`ipconfig /all` identical before and after. **Spike A acceptance remains pending.**
 
 ## Spike A — zero-config discovery
 
@@ -24,13 +54,14 @@ Experimental questions:
 
 ### Results
 
-| Scenario                | Connected? | Time to connect | Notes |
-| ----------------------- | ---------- | --------------- | ----- |
-| Wi-Fi on                | pending    |                 |       |
-| Wi-Fi off               | pending    |                 |       |
-| VPN running             | pending    |                 |       |
-| Defender Firewall on    | pending    |                 |       |
-| Third-party AV firewall | pending    |                 |       |
+| Scenario                | Connected? | Time to connect | Notes                |
+| ----------------------- | ---------- | --------------- | -------------------- |
+| One laptop, local link  | yes (self) | < 1 s           | Local evidence above |
+| Wi-Fi on                | pending    |                 |                      |
+| Wi-Fi off               | pending    |                 |                      |
+| VPN running             | pending    |                 |                      |
+| Defender Firewall on    | pending    |                 |                      |
+| Third-party AV firewall | pending    |                 |                      |
 
 `ipconfig /all` before: _not yet captured_
 `ipconfig /all` after: _not yet captured_

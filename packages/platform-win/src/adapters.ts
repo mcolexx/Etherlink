@@ -17,6 +17,8 @@ export interface AdapterInfo {
   name: string;
   interfaceIndex: number | null;
   linkSpeed: string | null;
+  /** Parsed link speed in bits per second (read-only). */
+  linkSpeedBps: number | null;
   mediaType: string | null;
   status: string | null;
   isVirtual: boolean;
@@ -83,6 +85,7 @@ export function listLinkLocalAdapters(
       name,
       interfaceIndex: null,
       linkSpeed: null,
+      linkSpeedBps: null,
       mediaType: null,
       status: "Up",
       isVirtual: isVirtualAdapterName(name),
@@ -127,6 +130,7 @@ export async function listAdapters(): Promise<AdapterInfo[]> {
       ...adapter,
       interfaceIndex: typeof row.InterfaceIndex === "number" ? row.InterfaceIndex : null,
       linkSpeed: row.LinkSpeed ?? null,
+      linkSpeedBps: parseLinkSpeed(row.LinkSpeed ?? null),
       mediaType: row.MediaType ?? null,
       status: row.Status ?? adapter.status,
       isWired: isWiredAdapter(adapter.name, row.MediaType ?? null),

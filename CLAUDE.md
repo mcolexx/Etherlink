@@ -10,7 +10,8 @@ The source of truth for what we build and in what order is the project brief
 - Phase 0 (Spikes): scripts written, results **pending** on two physical laptops. See `docs/spike-results.md`.
 - Phase 1 (Foundation): done. Protocol package, path safety, engine interfaces, ADRs, project skills.
 - Phase 2 (Engine core on loopback): done. Scanner, preflight, streaming transfer with SHA-256, temp file + fsync + atomic commit, collision auto-rename, resume journal, CLI, fault-injection proxy, tests.
-- Next: Phase 3 (real cable: discovery and transport) — only after Spike A passes or a fallback is chosen.
+- Phase 3 (real cable: discovery and transport): done on one laptop, protocol v2. UDP multicast discovery on `ff02::1` (port 47801), IPv6 link-local TCP with zone suffix, CLI discovery (`--peer`, `--discover-ms`), slow-link warning. End-to-end CLI transfer over the Ethernet adapter's `fe80::...%4` address works; see local evidence in `docs/spike-results.md`.
+- Pending: two-laptop Spike A acceptance and two-laptop cable check (no second laptop was available). Next phase to start: Phase 4 (trust: TLS 1.3, pairing) — not started.
 
 ## Repository layout
 
@@ -58,25 +59,33 @@ pnpm lint             # biome check
 pnpm format           # biome format --write
 ```
 
-CLI on loopback (two terminals):
+CLI over a cable (two laptops, two terminals):
 
 ```bash
 node apps/cli/dist/index.js receive --port 47800 --dir D:/EtherLink --auto-accept
-node apps/cli/dist/index.js send "D:/FolderToSend" --port 47800
+node apps/cli/dist/index.js send "D:/FolderToSend"
+```
+
+CLI on loopback (one machine, two terminals):
+
+```bash
+node apps/cli/dist/index.js receive --host 127.0.0.1 --port 47800 --dir D:/EtherLink --auto-accept
+node apps/cli/dist/index.js send "D:/FolderToSend" --host 127.0.0.1 --port 47800
 ```
 
 ## Engine notes
 
 - Wire frame: `[u8 kind][u32be length][payload]`. Kind 1 = JSON control message, kind 2 = raw data chunk. Caps: control 1 MiB, data 256 KiB, chunk 64 KiB.
+- Discovery announcement (protocol v2): unframed UTF-8 JSON sent to UDP multicast `ff02::1` port 47801, one per usable adapter. Schema and parser live in `packages/protocol/src/discovery.ts` (magic `etherlink-discovery`, device ID, device name, protocol version, transfer port, 4 KiB cap). Virtual adapters are ignored; wired adapters come first.
 - Transfer flow: HELLO → OFFER → MANIFEST_CHUNK* → ACCEPT/DECLINE → RESUME_STATE → (FILE_START → data* → FILE_END → FILE_ACK)* → FILE_SKIP for files that changed or became unreadable.
 - Receiver writes to `<final>.etherlink-part`, hashes SHA-256 while writing, fsyncs, then commits with hard link (no overwrite) or rename fallback. Timestamps are preserved.
 - A dropped connection keeps the resume journal (`.etherlink-journal-<session>.json`); an explicit CANCEL clears it. Reconnect logic is Phase 5.
-- Pairing/TLS is Phase 4. The Phase 2 protocol runs plain TCP on loopback only.
+- Pairing/TLS is Phase 4. Phase 3 runs plain TCP over IPv6 link-local with no encryption; use only on a direct cable or trusted link.
 
 ## Testing
 
-- `packages/protocol/test`: framing round-trips, malformed and fuzzed frames, message validation.
-- `packages/engine/test`: path-safety table, collision naming, speed meter, preflight planning, scanner, journal, and loopback transfer tests through `src/testing/fault-proxy.ts` (corrupt byte, dropped connection, cancel, decline).
+- `packages/protocol/test`: framing round-trips, malformed and fuzzed frames, message validation, discovery announcement validation.
+- `packages/engine/test`: path-safety table, collision naming, speed meter, preflight planning, scanner, journal, discovery helpers, and loopback transfer tests through `src/testing/fault-proxy.ts` (corrupt byte, dropped connection, cancel, decline).
 - Two-machine manual matrix lives in the `etherlink-test-matrix` skill.
 
 ## Project skills (.claude/skills)

@@ -239,7 +239,7 @@ export class Receiver {
 
   async listen(): Promise<{ host: string; port: number }> {
     if (this.server) throw new Error("receiver is already listening");
-    const host = this.options.host ?? "127.0.0.1";
+    const host = this.options.host ?? "::";
     const port = this.options.port ?? 0;
     const server = net.createServer((socket) => this.onConnection(socket));
     this.server = server;

@@ -1,7 +1,11 @@
+import type { DiscoveryAnnouncement } from "@etherlink/protocol";
+
 /**
  * Engine boundaries. OS facts and time come in through these interfaces so the
  * engine stays free of Electron and Windows-specific code.
  */
+
+export type { DiscoveryAnnouncement };
 
 export interface Clock {
   now(): number;
@@ -14,29 +18,25 @@ export interface FileSystemFacts {
   freeBytes(directory: string): Promise<number>;
 }
 
-export interface AdapterAddress {
-  address: string;
-}
-
 export interface AdapterFacts {
   name: string;
-  linkLocalAddresses: AdapterAddress[];
+  /** OS interface index. Required for the IPv6 link-local zone suffix and multicast membership. */
+  interfaceIndex: number | null;
+  /** IPv6 link-local addresses (fe80::/10). */
+  linkLocalAddresses: string[];
+  isVirtual?: boolean;
+  isWired?: boolean;
+  linkSpeedBps?: number | null;
 }
 
 export interface PlatformFacts {
   listAdapters(): Promise<AdapterFacts[]>;
 }
 
-export interface DiscoveryAnnouncement {
-  deviceId: string;
-  deviceName: string;
-  protocolVersion: number;
-  transferPort: number;
-}
-
 export interface PeerInfo {
   deviceId: string;
   deviceName: string;
+  /** Link-local address with zone suffix, e.g. "fe80::1234%4". */
   address: string;
   interfaceIndex: number;
   transferPort: number;
@@ -46,6 +46,8 @@ export interface PeerInfo {
 export interface DiscoveryService {
   start(): Promise<void>;
   stop(): Promise<void>;
+  /** Peers seen recently, most recent data per device. */
+  peers(): PeerInfo[];
   onPeer(handler: (peer: PeerInfo) => void): () => void;
 }
 

@@ -1,6 +1,6 @@
 # ADR-002: Zero-config discovery over IPv6 link-local
 
-- Status: Proposed — confirmed or replaced by Phase 0 Spike A results
+- Status: Proposed — primary path implemented in Phase 3; two-laptop Spike A confirmation still pending
 - Date: 2026-12-15
 
 ## Context
@@ -46,3 +46,10 @@ Discover how the two machines can already reach each other.
 ## Evidence
 
 See `docs/spike-results.md` and `scripts/spike-a-discovery.mjs`.
+
+Local one-laptop evidence (2026-12-16, Phase 3): per-interface UDP join on
+`ff02::1`, zone-suffix TCP connect to `fe80::...%4`, and a CLI transfer with
+discovery only all work on a real 100 Mbps Ethernet adapter. The virtual
+Hyper-V adapter is ignored (its multicast join fails with `EINVAL`). The
+two-laptop acceptance test is still pending because a second laptop was not
+available.

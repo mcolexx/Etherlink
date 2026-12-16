@@ -84,6 +84,7 @@ describe("adapter classification", () => {
     const adapters = listLinkLocalAdapters(fake);
     expect(adapters.map((a) => a.name)).toEqual(["Ethernet", "Wi-Fi"]);
     expect(adapters[0]!.linkLocalAddresses).toEqual(["fe80::1234:5678"]);
+    expect(adapters[0]!.linkSpeedBps).toBeNull();
     expect(adapters[0]!.isWired).toBe(true);
     expect(adapters[1]!.isWired).toBe(false);
   });

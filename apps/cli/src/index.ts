@@ -5,29 +5,43 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import {
+  type AdapterFacts,
   buildPlan,
   EtherLinkError,
+  isLinkLocalIpv6,
   type OfferInfo,
+  type PeerInfo,
+  type PlatformFacts,
   type ReceiveProgress,
   Receiver,
   type SendProgress,
   scanPath,
+  selectDiscoveryAdapters,
   sendTransfer,
   TransferCancelledError,
   TransferDeclinedError,
+  UdpDiscoveryService,
+  type UsableAdapter,
 } from "@etherlink/engine";
-import { DEFAULT_TRANSFER_PORT } from "@etherlink/protocol";
+import { formatLinkSpeed, isSlowLink, listAdapters } from "@etherlink/platform-win";
+import { DEFAULT_TRANSFER_PORT, PROTOCOL_VERSION } from "@etherlink/protocol";
 import { formatBytes, formatDuration, progressLine } from "./format.js";
 
-const USAGE = `EtherLink CLI (protocol v1)
+const DEFAULT_DISCOVER_MS = 5_000;
+const MAX_DISCOVER_MS = 60_000;
+
+const USAGE = `EtherLink CLI (protocol v${PROTOCOL_VERSION})
 
 Usage:
-  etherlink send <path> [--host <ip>] [--port <n>] [--rename-invalid]
+  etherlink send <path> [--host <ip>] [--port <n>] [--peer <id|name>] [--discover-ms <n>] [--rename-invalid]
   etherlink receive [--dir <folder>] [--host <ip>] [--port <n>] [--auto-accept]
 
 Options:
-  --host <ip>         Peer address to connect to (send), or listen address (receive). Default 127.0.0.1.
+  --host <ip>         Peer address to connect to (send), or listen address (receive).
+                      Receive default: :: (all interfaces). Send without --host uses discovery.
   --port <n>          TCP port. Default ${DEFAULT_TRANSFER_PORT}.
+  --peer <id|name>    Pick a discovered peer by device ID or device name (send).
+  --discover-ms <n>   How long to wait for discovery announcements. Default ${DEFAULT_DISCOVER_MS}.
   --rename-invalid    Rename files whose names are invalid on Windows instead of skipping them.
   --dir <folder>      Where received files are saved. Default ~/EtherLink.
   --auto-accept       Accept every valid incoming offer without asking.
@@ -35,8 +49,10 @@ Options:
 `;
 
 interface SendCliOptions {
-  host: string;
+  host: string | undefined;
   port: number;
+  peer: string | undefined;
+  discoverMs: number;
   renameInvalid: boolean;
 }
 
@@ -48,7 +64,7 @@ interface ReceiveCliOptions {
 }
 
 function deviceId(): string {
-  // Ephemeral for Phase 2. A persisted device identity + certificate arrives in Phase 4.
+  // Ephemeral for Phase 3. A persisted device identity + certificate arrives in Phase 4.
   return randomUUID();
 }
 
@@ -58,6 +74,91 @@ function writeProgressLine(line: string): void {
   } else {
     process.stderr.write(`${line}\n`);
   }
+}
+
+/** Share one read-only adapter query between discovery and display. */
+function cachedPlatform(): PlatformFacts {
+  let pending: ReturnType<typeof listAdapters> | null = null;
+  return {
+    listAdapters: () => {
+      pending ??= listAdapters();
+      return pending;
+    },
+  };
+}
+
+function warnIfSlowLink(adapters: readonly AdapterFacts[], peer: PeerInfo): void {
+  const adapter = adapters.find((item) => item.interfaceIndex === peer.interfaceIndex);
+  const speed = adapter?.linkSpeedBps ?? null;
+  if (isSlowLink(speed)) {
+    console.warn(
+      `Warning: link speed is ${formatLinkSpeed(speed)} (100 Mbps or slower). Transfers will be slow; use a gigabit cable and port for best speed.`,
+    );
+  }
+}
+
+function findPeer(
+  discovery: UdpDiscoveryService,
+  adapters: UsableAdapter[],
+  selector: string | undefined,
+  timeoutMs: number,
+): Promise<PeerInfo> {
+  return new Promise<PeerInfo>((resolve, reject) => {
+    let done = false;
+    let timer: NodeJS.Timeout | undefined;
+    let unsubscribe: () => void = () => {};
+    const finish = (fn: () => void) => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+      fn();
+    };
+    const matches = (peer: PeerInfo) =>
+      !selector ||
+      peer.deviceId === selector ||
+      peer.deviceName.toLowerCase() === selector.toLowerCase();
+    const pick = (): PeerInfo | null => {
+      const peers = discovery.peers();
+      return selector ? (peers.find(matches) ?? null) : (peers[0] ?? null);
+    };
+    const check = () => {
+      const peer = pick();
+      if (peer) finish(() => resolve(peer));
+    };
+    timer = setTimeout(() => {
+      const seen = discovery.peers();
+      const lines = [
+        selector
+          ? `No peer matching "${selector}" was found within ${timeoutMs} ms.`
+          : `No EtherLink receiver was found within ${timeoutMs} ms.`,
+      ];
+      if (seen.length > 0) {
+        lines.push("Peers seen:");
+        for (const peer of seen) {
+          lines.push(
+            `  ${peer.deviceName} · id ${peer.deviceId} · ${peer.address}:${peer.transferPort}`,
+          );
+        }
+      }
+      lines.push("Adapters checked:");
+      for (const adapter of adapters) {
+        const address = adapter.linkLocalAddresses.find((item) => isLinkLocalIpv6(item));
+        lines.push(
+          `  ${adapter.name} · ${address ?? "no link-local"}%${adapter.interfaceIndex} · ${formatLinkSpeed(adapter.linkSpeedBps ?? null)}`,
+        );
+      }
+      lines.push(
+        "Check the cable, that the receiver is running, and that UDP 47801 and TCP 47800 are allowed by the EtherLink firewall rule.",
+      );
+      finish(() => reject(new EtherLinkError("peer_not_found", lines.join("\n"))));
+    }, timeoutMs);
+    timer.unref();
+    unsubscribe = discovery.onPeer(check);
+    discovery.start().then(check, (err: unknown) => {
+      finish(() => reject(err instanceof Error ? err : new Error(String(err))));
+    });
+  });
 }
 
 async function runSend(source: string | undefined, options: SendCliOptions): Promise<number> {
@@ -85,6 +186,58 @@ async function runSend(source: string | undefined, options: SendCliOptions): Pro
     return 1;
   }
 
+  const id = deviceId();
+  const name = os.hostname();
+  let target: { host: string; port: number } | null = options.host
+    ? { host: options.host, port: options.port }
+    : null;
+
+  if (!target) {
+    const platform = cachedPlatform();
+    let adapters: UsableAdapter[];
+    try {
+      adapters = selectDiscoveryAdapters(await platform.listAdapters());
+    } catch (err) {
+      console.error(
+        `Could not list network adapters: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return 1;
+    }
+    if (adapters.length === 0) {
+      console.error(
+        "No wired Ethernet adapter with an IPv6 link-local address was found. Connect an Ethernet cable, or use --host for a direct connection.",
+      );
+      return 1;
+    }
+    const discovery = new UdpDiscoveryService({
+      platform,
+      deviceId: id,
+      deviceName: name,
+      protocolVersion: PROTOCOL_VERSION,
+      transferPort: options.port,
+      announce: false,
+      peerTtlMs: Math.max(5_000, options.discoverMs + 2_000),
+      onWarning: (message) => console.warn(`Discovery: ${message}`),
+    });
+    console.log(
+      `Discovering peers on ${adapters.map((adapter) => adapter.name).join(", ")} (up to ${Math.round(options.discoverMs / 1000)} s)...`,
+    );
+    try {
+      const peer = await findPeer(discovery, adapters, options.peer, options.discoverMs);
+      target = { host: peer.address, port: peer.transferPort };
+      console.log(
+        `Using peer ${peer.deviceName} (id ${peer.deviceId}) at ${peer.address}:${peer.transferPort}`,
+      );
+      warnIfSlowLink(adapters, peer);
+    } catch (err) {
+      console.error(err instanceof EtherLinkError ? err.message : String(err));
+      return 1;
+    } finally {
+      await discovery.stop();
+    }
+  }
+  if (!target) return 1;
+
   const controller = new AbortController();
   const onSigint = () => {
     console.error("\nCancelling...");
@@ -94,10 +247,10 @@ async function runSend(source: string | undefined, options: SendCliOptions): Pro
 
   try {
     const summary = await sendTransfer({
-      host: options.host,
-      port: options.port,
-      deviceId: deviceId(),
-      deviceName: os.hostname(),
+      host: target.host,
+      port: target.port,
+      deviceId: id,
+      deviceName: name,
       plan,
       signal: controller.signal,
       onProgress: (progress: SendProgress) => {
@@ -135,12 +288,15 @@ async function runSend(source: string | undefined, options: SendCliOptions): Pro
 
 async function runReceive(options: ReceiveCliOptions): Promise<number> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const id = deviceId();
+  const name = os.hostname();
+  const platform = cachedPlatform();
   const receiver = new Receiver({
     host: options.host,
     port: options.port,
     receiveDir: options.dir,
-    deviceId: deviceId(),
-    deviceName: os.hostname(),
+    deviceId: id,
+    deviceName: name,
     autoAccept: options.autoAccept,
     onOffer: options.autoAccept
       ? undefined
@@ -160,6 +316,8 @@ async function runReceive(options: ReceiveCliOptions): Promise<number> {
   });
 
   let stopping = false;
+  let discovery: UdpDiscoveryService | null = null;
+  let unsubscribePeer: (() => void) | null = null;
   const stop = () => {
     stopping = true;
     void receiver.close();
@@ -168,9 +326,47 @@ async function runReceive(options: ReceiveCliOptions): Promise<number> {
 
   try {
     const address = await receiver.listen();
+    let adapters: UsableAdapter[] = [];
+    try {
+      adapters = selectDiscoveryAdapters(await platform.listAdapters());
+    } catch (err) {
+      console.warn(
+        `Could not list network adapters: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    const hostLabel = address.host === "::" ? "all interfaces" : address.host;
     console.log(
-      `EtherLink receive ready on ${address.host}:${address.port} · saving to ${options.dir}`,
+      `EtherLink receive ready on ${hostLabel} port ${address.port} · saving to ${options.dir}`,
     );
+    console.log(`Device: ${name} · id ${id}`);
+    if (adapters.length === 0) {
+      console.warn(
+        "No wired Ethernet adapter with an IPv6 link-local address was found. Senders cannot discover this device.",
+      );
+    } else {
+      for (const adapter of adapters) {
+        const linkLocal =
+          adapter.linkLocalAddresses.find((item) => isLinkLocalIpv6(item)) ?? "no link-local";
+        console.log(
+          `Discovery on ${adapter.name} (${linkLocal}%${adapter.interfaceIndex}) · ${formatLinkSpeed(adapter.linkSpeedBps ?? null)}`,
+        );
+      }
+    }
+    discovery = new UdpDiscoveryService({
+      platform,
+      deviceId: id,
+      deviceName: name,
+      protocolVersion: PROTOCOL_VERSION,
+      transferPort: address.port,
+      onWarning: (message) => console.warn(`Discovery: ${message}`),
+    });
+    unsubscribePeer = discovery.onPeer((peer) => {
+      console.log(
+        `Peer found: ${peer.deviceName} (id ${peer.deviceId}) at ${peer.address}:${peer.transferPort}`,
+      );
+    });
+    await discovery.start();
+
     while (!stopping) {
       try {
         const summary = await receiver.nextSession();
@@ -197,6 +393,8 @@ async function runReceive(options: ReceiveCliOptions): Promise<number> {
     return 1;
   } finally {
     process.off("SIGINT", stop);
+    unsubscribePeer?.();
+    if (discovery) await discovery.stop();
     rl.close();
   }
   return 0;
@@ -212,6 +410,8 @@ async function main(): Promise<number> {
         host: { type: "string" },
         port: { type: "string" },
         dir: { type: "string" },
+        peer: { type: "string" },
+        "discover-ms": { type: "string" },
         "auto-accept": { type: "boolean" },
         "rename-invalid": { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -229,6 +429,8 @@ async function main(): Promise<number> {
     host?: string;
     port?: string;
     dir?: string;
+    peer?: string;
+    "discover-ms"?: string;
     "auto-accept"?: boolean;
     "rename-invalid"?: boolean;
     help?: boolean;
@@ -239,19 +441,34 @@ async function main(): Promise<number> {
     return command || values.help ? 0 : 2;
   }
 
-  const host = values.host ?? "127.0.0.1";
   const port = values.port === undefined ? DEFAULT_TRANSFER_PORT : Number(values.port);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     console.error(`invalid --port value: ${values.port}`);
     return 2;
   }
 
+  let discoverMs = DEFAULT_DISCOVER_MS;
+  if (values["discover-ms"] !== undefined) {
+    const parsedMs = Number(values["discover-ms"]);
+    if (!Number.isInteger(parsedMs) || parsedMs < 100 || parsedMs > MAX_DISCOVER_MS) {
+      console.error(`invalid --discover-ms value: ${values["discover-ms"]}`);
+      return 2;
+    }
+    discoverMs = parsedMs;
+  }
+
   if (command === "send") {
-    return runSend(rest[0], { host, port, renameInvalid: Boolean(values["rename-invalid"]) });
+    return runSend(rest[0], {
+      host: values.host,
+      port,
+      peer: values.peer,
+      discoverMs,
+      renameInvalid: Boolean(values["rename-invalid"]),
+    });
   }
   if (command === "receive") {
     return runReceive({
-      host,
+      host: values.host ?? "::",
       port,
       dir: values.dir ? path.resolve(values.dir) : path.join(os.homedir(), "EtherLink"),
       autoAccept: Boolean(values["auto-accept"]),
