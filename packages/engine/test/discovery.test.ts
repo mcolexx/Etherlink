@@ -19,19 +19,21 @@ const sockets = vi.hoisted(() => ({
     memberships: Array<[string, string | undefined]>;
     multicastInterfaces: string[];
     sends: Array<{ port: number; group: string }>;
+    socket: EventEmitter;
   }>,
 }));
 
 vi.mock("node:dgram", () => ({
   default: {
     createSocket: () => {
+      const socket = new EventEmitter() as EventEmitter & Record<string, unknown>;
       const record = {
         memberships: [] as Array<[string, string | undefined]>,
         multicastInterfaces: [] as string[],
         sends: [] as Array<{ port: number; group: string }>,
+        socket,
       };
       sockets.created.push(record);
-      const socket = new EventEmitter() as EventEmitter & Record<string, unknown>;
       socket.on = EventEmitter.prototype.on.bind(socket);
       socket.bind = (port: number, _host: string, callback?: () => void) => {
         void port;
@@ -58,6 +60,29 @@ vi.mock("node:dgram", () => ({
     },
   },
 }));
+
+function emitAnnouncement(
+  socket: EventEmitter,
+  senderAddress: string,
+  fields: { deviceId?: string; deviceName?: string; transferPort?: number } = {},
+): void {
+  const payload = Buffer.from(
+    JSON.stringify({
+      magic: DISCOVERY_MAGIC,
+      protocolVersion: 2,
+      deviceId: fields.deviceId ?? "peer-1",
+      deviceName: fields.deviceName ?? "ROGNOVA",
+      transferPort: fields.transferPort ?? 47800,
+    }),
+    "utf8",
+  );
+  socket.emit("message", payload, {
+    address: senderAddress,
+    family: "IPv6",
+    port: 47801,
+    size: payload.byteLength,
+  });
+}
 
 describe("link-local address helpers", () => {
   it("recognizes fe80::/10 addresses with or without a zone suffix", () => {
@@ -228,11 +253,25 @@ describe("UdpDiscoveryService multicast interface scope", () => {
     sockets.created.length = 0;
   });
 
-  it("passes each adapter's interface index to membership and multicast send", async () => {
+  it("joins and announces on each adapter of the observed receiver (Ethernet 10, Ethernet 3 17, Wi-Fi 8)", async () => {
     const warnings: string[] = [];
     const service = new UdpDiscoveryService({
       platform: {
         listAdapters: async () => [
+          {
+            name: "Wi-Fi",
+            interfaceIndex: 8,
+            linkLocalAddresses: ["fe80::8:1:2:3"],
+            isVirtual: false,
+            isWired: false,
+          },
+          {
+            name: "Ethernet 3",
+            interfaceIndex: 17,
+            linkLocalAddresses: ["fe80::4778:8ddd:a8d0:4ca3"],
+            isVirtual: false,
+            isWired: true,
+          },
           {
             name: "Ethernet",
             interfaceIndex: 10,
@@ -240,17 +279,10 @@ describe("UdpDiscoveryService multicast interface scope", () => {
             isVirtual: false,
             isWired: true,
           },
-          {
-            name: "Wi-Fi",
-            interfaceIndex: 17,
-            linkLocalAddresses: ["fe80::4778:8ddd:a8d0:4ca3"],
-            isVirtual: false,
-            isWired: false,
-          },
         ],
       },
       deviceId: "me",
-      deviceName: "RECEIVER",
+      deviceName: "ROGNOVA",
       protocolVersion: 2,
       transferPort: 47800,
       onWarning: (message) => warnings.push(message),
@@ -258,17 +290,209 @@ describe("UdpDiscoveryService multicast interface scope", () => {
     await service.start();
 
     const [receiverSocket, ...senderSockets] = sockets.created;
-    expect(receiverSocket?.memberships).toEqual([
-      ["ff02::1", "fe80::f694:97cd:1b1d:e09c%10"],
-      ["ff02::1", "fe80::4778:8ddd:a8d0:4ca3%17"],
-    ]);
-    expect(senderSockets.map((socket) => socket.multicastInterfaces)).toEqual([
-      ["fe80::f694:97cd:1b1d:e09c%10"],
-      ["fe80::4778:8ddd:a8d0:4ca3%17"],
-    ]);
+    expect(receiverSocket?.memberships).toHaveLength(3);
+    expect(receiverSocket?.memberships).toEqual(
+      expect.arrayContaining([
+        ["ff02::1", "fe80::f694:97cd:1b1d:e09c%10"],
+        ["ff02::1", "fe80::4778:8ddd:a8d0:4ca3%17"],
+        ["ff02::1", "fe80::8:1:2:3%8"],
+      ]),
+    );
+    const sendInterfaces = senderSockets.flatMap((socket) => socket.multicastInterfaces);
+    expect(sendInterfaces).toHaveLength(3);
+    expect(sendInterfaces).toEqual(
+      expect.arrayContaining([
+        "fe80::f694:97cd:1b1d:e09c%10",
+        "fe80::4778:8ddd:a8d0:4ca3%17",
+        "fe80::8:1:2:3%8",
+      ]),
+    );
     expect(senderSockets.every((socket) => socket.sends.length > 0)).toBe(true);
     expect(senderSockets[0]?.sends[0]).toEqual({ port: 47801, group: "ff02::1" });
     expect(warnings).toEqual([]);
+    await service.stop();
+  });
+});
+
+describe("UdpDiscoveryService peer scope and path selection", () => {
+  const rognovaAdapters: AdapterFacts[] = [
+    {
+      name: "Wi-Fi",
+      interfaceIndex: 8,
+      linkLocalAddresses: ["fe80::8:1:2:3"],
+      isVirtual: false,
+      isWired: false,
+    },
+    {
+      name: "Ethernet 3",
+      interfaceIndex: 17,
+      linkLocalAddresses: ["fe80::4778:8ddd:a8d0:4ca3"],
+      isVirtual: false,
+      isWired: true,
+    },
+    {
+      name: "Ethernet",
+      interfaceIndex: 10,
+      linkLocalAddresses: ["fe80::f694:97cd:1b1d:e09c"],
+      isVirtual: false,
+      isWired: true,
+    },
+  ];
+  const adollaAdapters: AdapterFacts[] = [
+    {
+      name: "Wi-Fi",
+      interfaceIndex: 17,
+      linkLocalAddresses: ["fe80::63be:5018:6536:dcf6"],
+      isVirtual: false,
+      isWired: false,
+    },
+    {
+      name: "Ethernet",
+      interfaceIndex: 4,
+      linkLocalAddresses: ["fe80::3b00:1e0b:1fe9:c47b"],
+      isVirtual: false,
+      isWired: true,
+    },
+  ];
+
+  function listener(adapters: AdapterFacts[], deviceId: string, deviceName: string) {
+    const warnings: string[] = [];
+    const service = new UdpDiscoveryService({
+      platform: { listAdapters: async () => adapters },
+      deviceId,
+      deviceName,
+      protocolVersion: 2,
+      transferPort: 47800,
+      announce: false,
+      onWarning: (message) => warnings.push(message),
+    });
+    return { service, warnings };
+  }
+
+  beforeEach(() => {
+    sockets.created.length = 0;
+  });
+
+  it("maps a received scope to the receiver's local Ethernet 10, not the sender's index 4", async () => {
+    const { service, warnings } = listener(rognovaAdapters, "rognova", "ROGNOVA");
+    const seen: string[] = [];
+    service.onPeer((peer) => seen.push(peer.address));
+    await service.start();
+    const receiverSocket = sockets.created[0]!.socket;
+
+    emitAnnouncement(receiverSocket, "fe80::3b00:1e0b:1fe9:c47b%10", {
+      deviceId: "adolla",
+      deviceName: "ADOLLA",
+      transferPort: 47900,
+    });
+
+    expect(service.peers()).toEqual([
+      {
+        deviceId: "adolla",
+        deviceName: "ADOLLA",
+        address: "fe80::3b00:1e0b:1fe9:c47b%10",
+        interfaceIndex: 10,
+        transferPort: 47900,
+        protocolVersion: 2,
+      },
+    ]);
+    expect(seen).toEqual(["fe80::3b00:1e0b:1fe9:c47b%10"]);
+    expect(warnings).toEqual([]);
+    await service.stop();
+  });
+
+  it("maps a Wi-Fi announcement from the observed ROGNOVA sender to local Wi-Fi 17", async () => {
+    const { service } = listener(adollaAdapters, "adolla", "ADOLLA");
+    await service.start();
+    const receiverSocket = sockets.created[0]!.socket;
+
+    emitAnnouncement(receiverSocket, "fe80::f694:97cd:1b1d:e09c%17", {
+      deviceId: "rognova",
+      deviceName: "ROGNOVA",
+    });
+
+    expect(service.peers()[0]?.address).toBe("fe80::f694:97cd:1b1d:e09c%17");
+    expect(service.peers()[0]?.interfaceIndex).toBe(17);
+    await service.stop();
+  });
+
+  it("keeps the wired path when the same peer also announces over Wi-Fi", async () => {
+    const { service } = listener(adollaAdapters, "adolla", "ADOLLA");
+    const seen: string[] = [];
+    service.onPeer((peer) => seen.push(peer.address));
+    await service.start();
+    const receiverSocket = sockets.created[0]!.socket;
+
+    emitAnnouncement(receiverSocket, "fe80::f694:97cd:1b1d:e09c%4", {
+      deviceId: "rognova",
+      deviceName: "ROGNOVA",
+    });
+    emitAnnouncement(receiverSocket, "fe80::cafe:1:2:3%17", {
+      deviceId: "rognova",
+      deviceName: "ROGNOVA",
+    });
+
+    expect(service.peers()).toEqual([
+      {
+        deviceId: "rognova",
+        deviceName: "ROGNOVA",
+        address: "fe80::f694:97cd:1b1d:e09c%4",
+        interfaceIndex: 4,
+        transferPort: 47800,
+        protocolVersion: 2,
+      },
+    ]);
+    expect(seen).toEqual(["fe80::f694:97cd:1b1d:e09c%4"]);
+    await service.stop();
+  });
+
+  it("replaces a wireless path when the wired announcement arrives later", async () => {
+    const { service } = listener(adollaAdapters, "adolla", "ADOLLA");
+    await service.start();
+    const receiverSocket = sockets.created[0]!.socket;
+
+    emitAnnouncement(receiverSocket, "fe80::cafe:1:2:3%17", {
+      deviceId: "rognova",
+      deviceName: "ROGNOVA",
+    });
+    emitAnnouncement(receiverSocket, "fe80::f694:97cd:1b1d:e09c%4", {
+      deviceId: "rognova",
+      deviceName: "ROGNOVA",
+    });
+
+    expect(service.peers()[0]?.address).toBe("fe80::f694:97cd:1b1d:e09c%4");
+    expect(service.peers()[0]?.interfaceIndex).toBe(4);
+    await service.stop();
+  });
+
+  it("ignores announcements with a missing or unknown scope when more than one adapter is usable", async () => {
+    const { service } = listener(rognovaAdapters, "rognova", "ROGNOVA");
+    const seen: string[] = [];
+    service.onPeer((peer) => seen.push(peer.address));
+    await service.start();
+    const receiverSocket = sockets.created[0]!.socket;
+
+    emitAnnouncement(receiverSocket, "fe80::3b00:1e0b:1fe9:c47b", { deviceId: "bare" });
+    emitAnnouncement(receiverSocket, "fe80::3b00:1e0b:1fe9:c47b%4", { deviceId: "remote-scope" });
+
+    expect(service.peers()).toEqual([]);
+    expect(seen).toEqual([]);
+    await service.stop();
+  });
+
+  it("uses the only usable adapter when the scope suffix is missing", async () => {
+    const onlyEthernet = rognovaAdapters.filter((adapter) => adapter.name === "Ethernet");
+    const { service } = listener(onlyEthernet, "rognova", "ROGNOVA");
+    await service.start();
+    const receiverSocket = sockets.created[0]!.socket;
+
+    emitAnnouncement(receiverSocket, "fe80::3b00:1e0b:1fe9:c47b", {
+      deviceId: "adolla",
+      deviceName: "ADOLLA",
+    });
+
+    expect(service.peers()[0]?.address).toBe("fe80::3b00:1e0b:1fe9:c47b%10");
+    expect(service.peers()[0]?.interfaceIndex).toBe(10);
     await service.stop();
   });
 });

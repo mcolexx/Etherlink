@@ -57,5 +57,11 @@ Hyper-V adapter is ignored (its multicast join fails with `EINVAL`). A partial
 two-laptop trial (2026-12-16) showed that bare link-local interface arguments
 select the Windows default interface and that a second group join fails with
 `EINVAL`; Phase 3 now passes `fe80::...%<interface-index>` to
-`addMembership()` and `setMulticastInterface()`. The two-laptop acceptance test
-still needs a retest because a second run after the fix was not yet done.
+`addMembership()` and `setMulticastInterface()`. A follow-up check confirmed
+that the `%zone` in a received announcement's `rinfo.address` is the local
+receiving interface index (Node appends it from `sin6_scope_id`, and Windows
+reports the local interface). `peerFromAnnouncement()` maps that local index to
+the local adapter; remote and local interface indexes need not match. The peer
+table keeps the preferred live path (wired before Wi-Fi) instead of letting a
+newer wireless announcement overwrite the wired path. The two-laptop acceptance
+test still needs a retest because a second run after the fix was not yet done.

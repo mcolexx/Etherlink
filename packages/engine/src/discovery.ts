@@ -244,6 +244,12 @@ export class UdpDiscoveryService implements DiscoveryService {
     this.options.onWarning?.(message);
   }
 
+  /** Lower rank is preferred: adapter order from selectDiscoveryAdapters (wired first). */
+  private adapterRank(interfaceIndex: number): number {
+    const rank = this.adapters.findIndex((adapter) => adapter.interfaceIndex === interfaceIndex);
+    return rank === -1 ? Number.MAX_SAFE_INTEGER : rank;
+  }
+
   private openReceiver(port: number): Promise<void> {
     return new Promise<void>((resolve) => {
       let settled = false;
@@ -364,10 +370,22 @@ export class UdpDiscoveryService implements DiscoveryService {
     if (!peer) return;
 
     const now = this.clock.now();
+    const ttl = this.options.peerTtlMs ?? DEFAULT_PEER_TTL_MS;
     const existing = this.peerEntries.get(peer.deviceId);
+    const existingLive = existing !== undefined && now - existing.lastSeenAt <= ttl;
+    if (
+      existingLive &&
+      this.adapterRank(peer.interfaceIndex) > this.adapterRank(existing.peer.interfaceIndex)
+    ) {
+      // Keep the live path on the preferred adapter (wired before wireless).
+      // Do not refresh its timestamp: if it stops announcing, it expires and
+      // the other path can take over.
+      return;
+    }
     this.peerEntries.set(peer.deviceId, { peer, lastSeenAt: now });
     const changed =
-      !existing ||
+      !existingLive ||
+      existing === undefined ||
       existing.peer.address !== peer.address ||
       existing.peer.interfaceIndex !== peer.interfaceIndex ||
       existing.peer.transferPort !== peer.transferPort ||

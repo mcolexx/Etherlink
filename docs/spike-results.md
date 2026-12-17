@@ -98,8 +98,51 @@ ROGNOVA over Wi-Fi (`fe80::63be:5018:6536:dcf6%17:47800`) and transferred 2
 test files (146 KB), all verified. The sender picked Wi-Fi, not Ethernet, so
 this does not confirm the cable path.
 
+### Follow-up investigation and peer path fix (2026-12-16)
+
+Checked again against the Windows libuv source and Node v24 source:
+
+- `uv__udp_set_membership6` and `uv_udp_set_multicast_interface` parse the
+  interface argument with `uv_ip6_addr` and use only `sin6_scope_id` as the
+  interface index. Both functions receive the scoped selector
+  `fe80::...%<local-interface-index>` correctly.
+- On receive, Node builds `rinfo.address` with a `%<zone>` suffix from the
+  packet's `sin6_scope_id`. On Windows the zone text is the numeric interface
+  index, and Windows sets `sin6_scope_id` to the **local receiving interface**.
+  It is not the sender's interface index. So an announcement from ROGNOVA
+  Ethernet (remote index 10) arriving on Adolla Ethernet (local index 4) has
+  `rinfo.address = fe80::f694:97cd:1b1d:e09c%4`, and
+  `peerFromAnnouncement` maps `%4` to Adolla Ethernet correctly. Sender and
+  receiver interface indexes do not need to match.
+- Local raw socket check (same laptop, Node v24.21.0): one UDP6 socket bound to
+  `::` joined `ff02::1` with `fe80::3b00:1e0b:1fe9:c47b%4` (Ethernet) and
+  `fe80::95b1:8e23:7294:9c36%35` (used only as a second local link). Both joins
+  succeeded, scoped sends arrived only on the matching interface, and `rinfo`
+  carried `%4` and `%35`. A socket joined only on Ethernet did not receive the
+  packet sent on the other link.
+- Local `UdpDiscoveryService` check with the same two links found a selection
+  defect: when one device announced on both its wired and non-wired adapters,
+  the last announcement overwrote the peer entry. `peers()` flipped between
+  `%4` and `%35` each interval and `onPeer` fired twice per cycle. That lets a
+  sender pick Wi-Fi even when the cable path is live, against ADR-002's
+  wired-first rule.
+
+The service now keeps the live peer path on the preferred adapter (wired
+adapters come first in the usable-adapter order). A lower-priority path does
+not overwrite or refresh that entry; if the preferred path stops announcing,
+it expires after the peer TTL and the other path can take over. New tests in
+`packages/engine/test/discovery.test.ts` cover the observed sender indexes
+4 and 17, receiver indexes 10, 17 and 8, missing and unmatched scopes, and wired
+preference over Wi-Fi.
+
+The existing scope checks remain: a missing or unknown scope on a machine with
+more than one usable adapter is ignored and not mapped to a guessed adapter; a
+machine with only one usable adapter still maps a missing scope to that adapter,
+because the service only joins the group on usable adapters.
+
 Rebuild the CLI on both laptops and repeat the two-laptop trial with Wi-Fi on
-before marking Spike A as passed.
+before marking Spike A as passed. Automatic discovery has not yet been shown
+to succeed on two laptops.
 
 ## Spike A — zero-config discovery
 
