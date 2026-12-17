@@ -2,20 +2,20 @@
 
 Direct laptop-to-laptop file transfer over an Ethernet cable. Plug in a cable, open the app, drop a folder.
 
-This repository is being built phase by phase from the project brief. The engine and CLI now discover peers over IPv6 link-local on a wired link (protocol v2). This was verified on one laptop; the two-laptop cable check is still pending. Pairing, the GUI, and the installer come in later phases.
+This repository is being built phase by phase from the project brief. The engine and CLI now discover peers over IPv6 link-local on a wired link (protocol v2). Automatic discovery and transfer passed on two laptops 5/5 (2026-12-17). Pairing, the GUI, and the installer come in later phases.
 
 ## Status
 
-| Phase | What                                                       | Status                                                |
-| ----- | ---------------------------------------------------------- | ----------------------------------------------------- |
-| 0     | Spikes (discovery, throughput)                             | Scripts in `scripts/`, results pending on two laptops |
-| 1     | Foundation: protocol, path safety, engine interfaces, ADRs | Done                                                  |
-| 2     | Engine core on loopback + CLI + fault proxy + tests        | Done                                                  |
-| 3     | Real cable: discovery and transport                        | Implemented (v2); two-laptop cable check pending      |
-| 4     | Trust: TLS 1.3, pairing, accept/decline, settings          | Next                                                  |
-| 5     | Reliability and performance: reconnect, resume, pacing     | Not started                                           |
-| 6     | Desktop app (Electron + React)                             | Not started                                           |
-| 7     | Release engineering: installer, signing, updates, website  | Not started                                           |
+| Phase | What                                                       | Status                                             |
+| ----- | ---------------------------------------------------------- | -------------------------------------------------- |
+| 0     | Spikes (discovery, throughput)                             | Spike A passed on two laptops; Spike B pending     |
+| 1     | Foundation: protocol, path safety, engine interfaces, ADRs | Done                                               |
+| 2     | Engine core on loopback + CLI + fault proxy + tests        | Done                                               |
+| 3     | Real cable: discovery and transport                        | Done; two-laptop discovery and transfer passed 5/5 |
+| 4     | Trust: TLS 1.3, pairing, accept/decline, settings          | Next                                               |
+| 5     | Reliability and performance: reconnect, resume, pacing     | Not started                                        |
+| 6     | Desktop app (Electron + React)                             | Not started                                        |
+| 7     | Release engineering: installer, signing, updates, website  | Not started                                        |
 
 ## Layout
 

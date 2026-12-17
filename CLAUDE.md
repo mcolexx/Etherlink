@@ -7,11 +7,11 @@ The source of truth for what we build and in what order is the project brief
 
 ## Current status
 
-- Phase 0 (Spikes): scripts written, results **pending** on two physical laptops. See `docs/spike-results.md`.
+- Phase 0 (Spikes): Spike A discovery acceptance met on two laptops (2026-12-17); Spike B throughput pending. See `docs/spike-results.md`.
 - Phase 1 (Foundation): done. Protocol package, path safety, engine interfaces, ADRs, project skills.
 - Phase 2 (Engine core on loopback): done. Scanner, preflight, streaming transfer with SHA-256, temp file + fsync + atomic commit, collision auto-rename, resume journal, CLI, fault-injection proxy, tests.
-- Phase 3 (real cable: discovery and transport): done on one laptop, protocol v2. UDP multicast discovery on `ff02::1` (port 47801), IPv6 link-local TCP with zone suffix, CLI discovery (`--peer`, `--discover-ms`), slow-link warning. End-to-end CLI transfer over the Ethernet adapter's `fe80::...%4` address works; see local evidence in `docs/spike-results.md`.
-- Pending: two-laptop Spike A acceptance and two-laptop cable check (no second laptop was available). Next phase to start: Phase 4 (trust: TLS 1.3, pairing) — not started.
+- Phase 3 (real cable: discovery and transport): done, protocol v2. UDP multicast discovery on `ff02::1` (port 47801), IPv6 link-local TCP with zone suffix, CLI discovery (`--peer`, `--discover-ms`), slow-link warning. Two-laptop retest (2026-12-17, commit `64572f9`) passed: automatic discovery found the receiver 5/5 within the 5 s timeout, selected the wired path, and each transfer verified all files; see evidence in `docs/spike-results.md`.
+- Pending: two-laptop Spike B throughput check and the ROGNOVA snapshot files from the 2026-12-17 run (to be added). Next phase to start: Phase 4 (trust: TLS 1.3, pairing) — not started; start it in a new session.
 
 ## Repository layout
 

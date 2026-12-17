@@ -1,6 +1,6 @@
 # ADR-002: Zero-config discovery over IPv6 link-local
 
-- Status: Proposed — primary path implemented in Phase 3; two-laptop Spike A confirmation still pending
+- Status: Accepted (Phase 3; two-laptop Spike A retest passed 2026-12-17)
 - Date: 2026-12-15
 
 ## Context
@@ -63,5 +63,8 @@ receiving interface index (Node appends it from `sin6_scope_id`, and Windows
 reports the local interface). `peerFromAnnouncement()` maps that local index to
 the local adapter; remote and local interface indexes need not match. The peer
 table keeps the preferred live path (wired before Wi-Fi) instead of letting a
-newer wireless announcement overwrite the wired path. The two-laptop acceptance
-test still needs a retest because a second run after the fix was not yet done.
+newer wireless announcement overwrite the wired path. On 2026-12-17 the
+two-laptop retest at commit `64572f9` found ROGNOVA automatically in 5 of 5
+sends within the 5 s discovery timeout, selected the wired address
+`fe80::f694:97cd:1b1d:e09c%4`, and verified every file; see
+`docs/spike-results.md`.

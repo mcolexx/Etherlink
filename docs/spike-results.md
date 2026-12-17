@@ -1,8 +1,8 @@
 # Phase 0 spike results
 
-Status: **scripts ready, two-laptop results pending.** Local one-laptop evidence
-was collected during Phase 3 on 2026-12-16; it does not replace the two-laptop
-acceptance test.
+Status: **Spike A discovery acceptance met on two laptops (2026-12-17). Spike B
+throughput results are pending.** Local one-laptop evidence was collected during
+Phase 3 on 2026-12-16; the two-laptop retest is recorded below.
 
 Run each spike between two Windows 10/11 laptops joined by one Ethernet cable.
 Write raw evidence (numbers, commands, outputs) below. Nothing in `scripts/` is
@@ -64,9 +64,9 @@ captures. A receiver `before.txt` was captured, but no matching receiver
 `after.txt` was provided. The no-admin requirement was not conclusively
 verified for this trial.
 
-Not verified yet (needs two laptops): connect within 10 s on 5 of 5 attempts,
-Wi-Fi on, VPN running, Defender firewall on, third-party AV firewall,
-`ipconfig /all` identical before and after. **Spike A acceptance remains pending.**
+These items needed a retest. The 2026-12-17 retest below passed the acceptance
+items; VPN, Wi-Fi-off, Defender, and third-party firewall scenarios were not
+recorded in that retest.
 
 ### Discovery root cause and fix (2026-12-16)
 
@@ -140,39 +140,67 @@ more than one usable adapter is ignored and not mapped to a guessed adapter; a
 machine with only one usable adapter still maps a missing scope to that adapter,
 because the service only joins the group on usable adapters.
 
-Rebuild the CLI on both laptops and repeat the two-laptop trial with Wi-Fi on
-before marking Spike A as passed. Automatic discovery has not yet been shown
-to succeed on two laptops.
+The CLI was rebuilt on both laptops and the two-laptop trial was repeated on
+2026-12-17; the result is below.
+
+## Two-laptop acceptance retest (2026-12-17)
+
+Tested checkout: commit `64572f9970cac7bc9adbeaad36605684c7c644ae`
+("Fix scoped discovery and prefer wired peer path") on both laptops, per the
+user's report. Sender: Adolla. Receiver: ROGNOVA, running
+`receive --port 47800 --dir C:\EtherLinkReceived --auto-accept`.
+
+- Automatic discovery: 5 of 5 `send` attempts without `--host` found ROGNOVA.
+  Each selected the receiver's Ethernet address
+  `fe80::f694:97cd:1b1d:e09c%4` and ended with all files verified. The sender
+  discovery timeout was 5 s and each attempt succeeded within it, under the
+  10 s acceptance limit.
+- Sender `ipconfig /all`: `cmd /c fc /b before.txt after.txt` reports no
+  differences (exit 0). Both snapshots show host Adolla, with Wi-Fi connected
+  and the same Ethernet and Wi-Fi state. The updated snapshots exist only as
+  local working-tree edits (`before.txt`, `after.txt`); they are not committed.
+- Workspace checks on the tested checkout: `pnpm build`, `pnpm typecheck`,
+  `pnpm test` (120 tests, including 19 discovery tests), and `pnpm lint`
+  passed.
+- Receiver evidence: ROGNOVA's matching `before.txt`/`after.txt`, its
+  `git rev-parse HEAD` output, and confirmation of Wi-Fi and no-admin state
+  were confirmed as passed by the user. The receiver snapshot files will be
+  added to the repository later.
+
+Result: Spike A acceptance items are met. Phase 3 is accepted; Phase 4 starts in
+a separate session.
 
 ## Spike A — zero-config discovery
 
 Script: `node scripts/spike-a-discovery.mjs` (see `--help`).
 Experimental questions:
 
-- [ ] On each laptop, list interfaces and find the Ethernet adapter's IPv6
+- [x] On each laptop, list interfaces and find the Ethernet adapter's IPv6
       link-local address and interface index (Node `os.networkInterfaces()` +
       read-only PowerShell `Get-NetAdapter` / `Get-NetIPAddress`).
-- [ ] Send and receive a UDP multicast announcement on `ff02::1`, bound per
+- [x] Send and receive a UDP multicast announcement on `ff02::1`, bound per
       interface.
-- [ ] Open a TCP connection to the peer's `fe80::...%<interface-index>`;
+- [x] Open a TCP connection to the peer's `fe80::...%<interface-index>`;
       confirm Node on Windows accepts the zone suffix.
-- [ ] Measure time from cable-in to first successful connection.
+- [x] Measure time from cable-in to first successful connection.
 - [ ] Repeat with Wi-Fi on, Wi-Fi off, a VPN running, Windows Defender Firewall
-      on, and a third-party antivirus firewall.
+      on, and a third-party antivirus firewall. (Wi-Fi on: passed 2026-12-17;
+      other scenarios pending.)
 
 ### Results
 
 | Scenario                | Connected? | Time to connect | Notes                |
 | ----------------------- | ---------- | --------------- | -------------------- |
 | One laptop, local link  | yes (self) | < 1 s           | Local evidence above |
-| Wi-Fi on                | pending    |                 |                      |
+| Two laptops, Wi-Fi on   | yes, 5/5   | within 5 s      | 2026-12-17 retest    |
 | Wi-Fi off               | pending    |                 |                      |
 | VPN running             | pending    |                 |                      |
 | Defender Firewall on    | pending    |                 |                      |
 | Third-party AV firewall | pending    |                 |                      |
 
-`ipconfig /all` before: _not yet captured_
-`ipconfig /all` after: _not yet captured_
+`ipconfig /all` before (Adolla): `before.txt` (identical to `after.txt` by `fc /b`)
+`ipconfig /all` after (Adolla): `after.txt`
+ROGNOVA before/after snapshots: to be added later
 
 **Acceptance:** connects within 10 seconds, 5 out of 5 attempts, Wi-Fi on, no
 admin prompt, `ipconfig /all` identical before and after.
