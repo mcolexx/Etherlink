@@ -1,9 +1,12 @@
 import { createHash, type Hash } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
 import fs from "node:fs/promises";
-import type { Server, Socket } from "node:net";
-import net from "node:net";
 import path from "node:path";
+import {
+  createServer as createTlsServer,
+  type TLSSocket,
+  type Server as TlsServer,
+} from "node:tls";
 import { type ControlMessage, type ManifestEntry, PROTOCOL_VERSION } from "@etherlink/protocol";
 import { FrameChannel } from "./channel.js";
 import { pickAvailableName } from "./collision.js";
@@ -16,10 +19,13 @@ import {
   TransferDeclinedError,
   TransferFailedError,
 } from "./errors.js";
+import { type DeviceIdentity, peerCertificateFingerprint } from "./identity.js";
 import { type JournalEntry, JournalStore } from "./journal.js";
 import { getFreeBytes } from "./node-env.js";
+import { type PairingInfo, runPairingHandshake } from "./pairing.js";
 import { findDuplicatePaths, resolveSafePath, validateRelativePath } from "./paths.js";
 import { SpeedMeter } from "./speed.js";
+import type { TrustStore } from "./trust-store.js";
 
 export interface OfferInfo {
   sessionId: string;
@@ -57,17 +63,24 @@ export interface ReceiveSummary {
   destinationDir: string;
 }
 
+export type OfferDecision = "accept" | "decline" | "always_accept";
+
 export interface ReceiverOptions {
   host?: string;
   port?: number;
   /** Destination root directory. Received files land under <receiveDir>/<topLevelName>/... */
   receiveDir: string;
-  deviceId: string;
+  identity: DeviceIdentity;
   deviceName: string;
-  /** Accept every valid offer without calling onOffer. */
+  trustStore: TrustStore;
+  /** Ask the local user to confirm the pairing code on a first connection. */
+  onPair?: (info: PairingInfo) => boolean | Promise<boolean>;
+  /** How long to wait for the peer's pairing answer. Default 5 minutes. */
+  pairingTimeoutMs?: number;
+  /** Accept every valid offer from a paired device without calling onOffer. */
   autoAccept?: boolean;
-  /** Ask the user. Return true to accept. Overrides autoAccept when given. */
-  onOffer?: (offer: OfferInfo) => boolean | Promise<boolean>;
+  /** Ask the user. Overrides autoAccept when given. */
+  onOffer?: (offer: OfferInfo) => OfferDecision | boolean | Promise<OfferDecision | boolean>;
   onProgress?: (progress: ReceiveProgress) => void;
   idleTimeoutMs?: number;
   handshakeTimeoutMs?: number;
@@ -222,11 +235,11 @@ async function commitFile(
  */
 export class Receiver {
   private readonly options: ReceiverOptions;
-  private server: Server | null = null;
+  private server: TlsServer | null = null;
   private boundHost = "";
   private boundPort = 0;
   private busy = false;
-  private activeSocket: Socket | null = null;
+  private activeSocket: TLSSocket | null = null;
   private readonly results: SessionOutcome[] = [];
   private readonly waiters: Array<{
     resolve: (summary: ReceiveSummary) => void;
@@ -241,7 +254,21 @@ export class Receiver {
     if (this.server) throw new Error("receiver is already listening");
     const host = this.options.host ?? "::";
     const port = this.options.port ?? 0;
-    const server = net.createServer((socket) => this.onConnection(socket));
+    const server = createTlsServer(
+      {
+        key: this.options.identity.privateKeyPem,
+        cert: this.options.identity.certificatePem,
+        minVersion: "TLSv1.3",
+        maxVersion: "TLSv1.3",
+        requestCert: true,
+        rejectUnauthorized: false,
+        handshakeTimeout: 10_000,
+      },
+      (socket) => this.onConnection(socket),
+    );
+    server.on("tlsClientError", () => {
+      // Clients that cannot complete TLS 1.3 with a certificate are dropped.
+    });
     this.server = server;
     await new Promise<void>((resolve, reject) => {
       const onError = (err: Error) => reject(err);
@@ -290,7 +317,7 @@ export class Receiver {
     else waiter.reject(outcome.error);
   }
 
-  private onConnection(socket: Socket): void {
+  private onConnection(socket: TLSSocket): void {
     socket.setNoDelay(true);
     if (this.busy) {
       const channel = new FrameChannel(socket);
@@ -317,7 +344,7 @@ export class Receiver {
     );
   }
 
-  private async handleSession(socket: Socket): Promise<ReceiveSummary> {
+  private async handleSession(socket: TLSSocket): Promise<ReceiveSummary> {
     const opts = this.options;
     const idle = opts.idleTimeoutMs ?? 30_000;
     const handshake = opts.handshakeTimeoutMs ?? 10_000;
@@ -330,6 +357,17 @@ export class Receiver {
     let journal: JournalStore | null = null;
 
     try {
+      const protocol = socket.getProtocol();
+      if (protocol !== "TLSv1.3") {
+        throw new EtherLinkError(
+          "tls_version",
+          `TLS 1.3 is required, but the connection negotiated ${protocol ?? "unknown"}`,
+        );
+      }
+      const peerFingerprint = peerCertificateFingerprint(socket.getPeerCertificate());
+      if (!peerFingerprint) {
+        throw new EtherLinkError("tls_peer_cert", "client did not present a certificate");
+      }
       const hello = await readExpectedControl(channel, "hello", handshake);
       if (hello.protocolVersion !== PROTOCOL_VERSION) {
         await channel
@@ -344,13 +382,34 @@ export class Receiver {
           `peer speaks protocol version ${hello.protocolVersion}, this build speaks ${PROTOCOL_VERSION}`,
         );
       }
+      const receiverTrusted = opts.trustStore.findTrusted(peerFingerprint) !== null;
       await channel.sendControl({
         type: "hello",
         protocolVersion: PROTOCOL_VERSION,
-        deviceId: opts.deviceId,
+        deviceId: opts.identity.deviceId,
         deviceName: opts.deviceName,
         capabilities: [],
+        pairingRequired: !receiverTrusted,
       });
+      if (!receiverTrusted || hello.pairingRequired) {
+        await runPairingHandshake({
+          channel,
+          identity: opts.identity,
+          trustStore: opts.trustStore,
+          peer: {
+            deviceId: hello.deviceId,
+            deviceName: hello.deviceName,
+            fingerprint: peerFingerprint,
+          },
+          role: "receiver",
+          onPair: opts.onPair,
+          timeoutMs: opts.pairingTimeoutMs ?? 300_000,
+        });
+      }
+      const trustedDevice = opts.trustStore.findTrusted(peerFingerprint);
+      if (!trustedDevice) {
+        throw new TransferFailedError("not_trusted", "peer is not paired");
+      }
 
       const offer = await readExpectedControl(channel, "offer", handshake);
       sessionId = offer.sessionId;
@@ -393,7 +452,16 @@ export class Receiver {
         destinationDir: opts.receiveDir,
         freeBytes,
       };
-      const accepted = opts.onOffer ? Boolean(await opts.onOffer(info)) : Boolean(opts.autoAccept);
+      let accepted = Boolean(opts.autoAccept) || trustedDevice.autoAccept;
+      if (!accepted && opts.onOffer) {
+        const decision = await opts.onOffer(info);
+        if (decision === "always_accept") {
+          await opts.trustStore.setAutoAccept(trustedDevice.deviceId, true);
+          accepted = true;
+        } else {
+          accepted = decision === "accept" || decision === true;
+        }
+      }
       if (!accepted) {
         await channel.sendControl({ type: "decline", sessionId, reason: "declined_by_user" });
         throw new TransferDeclinedError("declined_by_user");

@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
 import fs from "node:fs/promises";
-import type { Socket } from "node:net";
-import net from "node:net";
+import type { TLSSocket } from "node:tls";
+import { connect as tlsConnect } from "node:tls";
 import {
   CHUNK_SIZE,
   type FileAckMessage,
@@ -19,8 +19,11 @@ import {
   TransferDeclinedError,
   TransferFailedError,
 } from "./errors.js";
+import { type DeviceIdentity, peerCertificateFingerprint } from "./identity.js";
+import { type PairingInfo, runPairingHandshake } from "./pairing.js";
 import type { TransferPlan } from "./preflight.js";
 import { SpeedMeter } from "./speed.js";
+import type { TrustStore } from "./trust-store.js";
 
 export interface SendProgress {
   sessionId: string;
@@ -53,8 +56,13 @@ export interface SendSummary {
 export interface SenderOptions {
   host: string;
   port: number;
-  deviceId: string;
+  identity: DeviceIdentity;
   deviceName: string;
+  trustStore: TrustStore;
+  /** Ask the local user to confirm the pairing code on a first connection. */
+  onPair?: (info: PairingInfo) => boolean | Promise<boolean>;
+  /** How long to wait for the peer's pairing answer. Default 5 minutes. */
+  pairingTimeoutMs?: number;
   plan: TransferPlan;
   onProgress?: (progress: SendProgress) => void;
   /** Abort to cancel the transfer (sends CANCEL to the receiver). */
@@ -68,14 +76,27 @@ export interface SenderOptions {
   manifestChunkSize?: number;
 }
 
-function connectSocket(
+function connectTlsSocket(
   host: string,
   port: number,
+  identity: DeviceIdentity,
   timeoutMs: number,
   signal?: AbortSignal,
-): Promise<Socket> {
+): Promise<TLSSocket> {
   return new Promise((resolve, reject) => {
-    const socket = net.createConnection({ host, port });
+    if (signal?.aborted) {
+      reject(new TransferCancelledError("cancelled"));
+      return;
+    }
+    const socket = tlsConnect({
+      host,
+      port,
+      key: identity.privateKeyPem,
+      cert: identity.certificatePem,
+      rejectUnauthorized: false,
+      minVersion: "TLSv1.3",
+      maxVersion: "TLSv1.3",
+    });
     let settled = false;
     const finish = (fn: () => void) => {
       if (settled) return;
@@ -83,10 +104,14 @@ function connectSocket(
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
       socket.off("error", onError);
-      socket.off("connect", onConnect);
+      socket.off("secureConnect", onSecure);
       fn();
     };
-    const onConnect = () => finish(() => resolve(socket));
+    const onSecure = () =>
+      finish(() => {
+        socket.setNoDelay(true);
+        resolve(socket);
+      });
     const onError = (err: Error) =>
       finish(() => {
         socket.destroy();
@@ -111,7 +136,7 @@ function connectSocket(
       timeoutMs,
     );
     timer.unref();
-    socket.once("connect", onConnect);
+    socket.once("secureConnect", onSecure);
     socket.once("error", onError);
     signal?.addEventListener("abort", onAbort, { once: true });
   });
@@ -134,13 +159,26 @@ export async function sendTransfer(options: SenderOptions): Promise<SendSummary>
   const startedAt = Date.now();
 
   throwIfCancelled(signal);
-  const socket = await connectSocket(
+  const socket = await connectTlsSocket(
     options.host,
     options.port,
+    options.identity,
     options.connectTimeoutMs ?? 5_000,
     signal,
   );
-  socket.setNoDelay(true);
+  const protocol = socket.getProtocol();
+  if (protocol !== "TLSv1.3") {
+    socket.destroy();
+    throw new EtherLinkError(
+      "tls_version",
+      `TLS 1.3 is required, but the connection negotiated ${protocol ?? "unknown"}`,
+    );
+  }
+  const peerFingerprint = peerCertificateFingerprint(socket.getPeerCertificate());
+  if (!peerFingerprint) {
+    socket.destroy();
+    throw new EtherLinkError("tls_peer_cert", "receiver did not present a certificate");
+  }
   const channel = new FrameChannel(socket, { heartbeatIntervalMs: 2_000 });
   const sessionId = randomBytes(16).toString("hex");
   let sessionOffered = false;
@@ -236,12 +274,14 @@ export async function sendTransfer(options: SenderOptions): Promise<SendSummary>
   };
 
   try {
+    const senderTrusted = options.trustStore.findTrusted(peerFingerprint) !== null;
     await channel.sendControl({
       type: "hello",
       protocolVersion: PROTOCOL_VERSION,
-      deviceId: options.deviceId,
+      deviceId: options.identity.deviceId,
       deviceName: options.deviceName,
       capabilities: [],
+      pairingRequired: !senderTrusted,
     });
     const hello = await readExpectedControl(
       channel,
@@ -254,6 +294,22 @@ export async function sendTransfer(options: SenderOptions): Promise<SendSummary>
         "protocol_version",
         `peer speaks protocol version ${hello.protocolVersion}, this build speaks ${PROTOCOL_VERSION}`,
       );
+    }
+    if (!senderTrusted || hello.pairingRequired) {
+      await runPairingHandshake({
+        channel,
+        identity: options.identity,
+        trustStore: options.trustStore,
+        peer: {
+          deviceId: hello.deviceId,
+          deviceName: hello.deviceName,
+          fingerprint: peerFingerprint,
+        },
+        role: "sender",
+        onPair: options.onPair,
+        timeoutMs: options.pairingTimeoutMs ?? 300_000,
+        signal,
+      });
     }
 
     sessionOffered = true;

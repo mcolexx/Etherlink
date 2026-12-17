@@ -5,8 +5,13 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildPlan,
+  type DeviceIdentity,
+  derivePairingCode,
   EtherLinkError,
+  FileTrustStore,
+  generateDeviceIdentity,
   type OfferInfo,
+  type PairingInfo,
   type ReceiveProgress,
   Receiver,
   type ReceiverOptions,
@@ -16,7 +21,6 @@ import {
   sendTransfer,
   TransferCancelledError,
   TransferDeclinedError,
-  TransferFailedError,
 } from "../src/index.js";
 import { type FaultProxy, startFaultProxy } from "../src/testing/fault-proxy.js";
 
@@ -69,22 +73,44 @@ async function walkFiles(dir: string, prefix = ""): Promise<string[]> {
   return out;
 }
 
+async function makeSenderState(
+  base: string,
+  storeName = "sender-store",
+  deviceId = "send-id",
+): Promise<{ identity: DeviceIdentity; trustStore: FileTrustStore }> {
+  return {
+    identity: generateDeviceIdentity(deviceId),
+    trustStore: await FileTrustStore.open(path.join(base, storeName)),
+  };
+}
+
 async function startReceiver(
   receiveDir: string,
   extra: Partial<ReceiverOptions> = {},
-): Promise<{ receiver: Receiver; host: string; port: number }> {
+): Promise<{
+  receiver: Receiver;
+  host: string;
+  port: number;
+  identity: DeviceIdentity;
+  trustStore: FileTrustStore;
+}> {
+  const base = await makeTemp("etherlink-recv-");
+  const identity = extra.identity ?? generateDeviceIdentity("recv-id");
+  const trustStore = extra.trustStore ?? (await FileTrustStore.open(path.join(base, "store")));
   const receiver = new Receiver({
     host: "127.0.0.1",
     port: 0,
     receiveDir,
-    deviceId: "recv-id",
     deviceName: "TEST-RECV",
+    onPair: () => true,
     idleTimeoutMs: 10_000,
     ...extra,
+    identity,
+    trustStore,
   });
   const address = await receiver.listen();
   cleanups.push(() => receiver.close());
-  return { receiver, host: address.host, port: address.port };
+  return { receiver, host: address.host, port: address.port, identity, trustStore };
 }
 
 async function planFor(source: string) {
@@ -125,12 +151,15 @@ describe("loopback transfer", () => {
       (error: unknown): { ok: false; error: unknown } => ({ ok: false, error }),
     );
 
+    const sender = await makeSenderState(base);
     const sendProgress: SendProgress[] = [];
     const summary = await sendTransfer({
       host: "127.0.0.1",
       port,
-      deviceId: "send-id",
+      identity: sender.identity,
+      trustStore: sender.trustStore,
       deviceName: "TEST-SEND",
+      onPair: () => true,
       plan,
       onProgress: (progress) => sendProgress.push(progress),
     });
@@ -199,11 +228,14 @@ describe("loopback transfer", () => {
       () => null,
       (error: unknown) => error,
     );
+    const sender = await makeSenderState(base);
     const sendError = await sendTransfer({
       host: proxy.host,
       port: proxy.port,
-      deviceId: "send-id",
+      identity: sender.identity,
+      trustStore: sender.trustStore,
       deviceName: "TEST-SEND",
+      onPair: () => true,
       plan,
       idleTimeoutMs: 10_000,
     }).then(
@@ -212,10 +244,11 @@ describe("loopback transfer", () => {
     );
     const receiveError = await sessionOutcome;
 
-    expect(sendError).toBeInstanceOf(TransferFailedError);
-    expect((sendError as TransferFailedError).code).toBe("hash_mismatch");
-    expect(receiveError).toBeInstanceOf(TransferFailedError);
-    expect((receiveError as TransferFailedError).code).toBe("hash_mismatch");
+    // TLS 1.3 integrity rejects the corrupted record; nothing is committed.
+    expect(sendError).toBeInstanceOf(EtherLinkError);
+    expect((sendError as EtherLinkError).code).not.toBe("cancelled");
+    expect(receiveError).toBeInstanceOf(EtherLinkError);
+    expect((receiveError as EtherLinkError).code).not.toBe("cancelled");
     expect(proxy.stats.clientToServerBytes).toBeGreaterThan(6_000_000);
 
     // Nothing landed, no temp part left behind.
@@ -243,11 +276,14 @@ describe("loopback transfer", () => {
       () => null,
       (error: unknown) => error,
     );
+    const sender = await makeSenderState(base);
     const sendError = await sendTransfer({
       host: proxy.host,
       port: proxy.port,
-      deviceId: "send-id",
+      identity: sender.identity,
+      trustStore: sender.trustStore,
       deviceName: "TEST-SEND",
+      onPair: () => true,
       plan,
       idleTimeoutMs: 10_000,
     }).then(
@@ -296,11 +332,14 @@ describe("loopback transfer", () => {
       () => null,
       (error: unknown) => error,
     );
+    const sender = await makeSenderState(base);
     const sendError = await sendTransfer({
       host: "127.0.0.1",
       port,
-      deviceId: "send-id",
+      identity: sender.identity,
+      trustStore: sender.trustStore,
       deviceName: "TEST-SEND",
+      onPair: () => true,
       plan,
       signal: controller.signal,
       onProgress: (progress) => {
@@ -342,11 +381,14 @@ describe("loopback transfer", () => {
       () => null,
       (error: unknown) => error,
     );
+    const sender = await makeSenderState(base);
     const sendError = await sendTransfer({
       host: "127.0.0.1",
       port,
-      deviceId: "send-id",
+      identity: sender.identity,
+      trustStore: sender.trustStore,
       deviceName: "TEST-SEND",
+      onPair: () => true,
       plan,
     }).then(
       () => null,
@@ -364,5 +406,248 @@ describe("loopback transfer", () => {
     expect(sendError).toBeInstanceOf(TransferDeclinedError);
     expect(receiveError).toBeInstanceOf(TransferDeclinedError);
     expect(await walkFiles(dest)).toEqual([]);
+  });
+
+  it("pairs on the first connection and verifies the pinned certificate silently afterwards", {
+    timeout: 30_000,
+  }, async () => {
+    const base = await makeTemp("etherlink-t6-");
+    const src = path.join(base, "Pair");
+    const dest = path.join(base, "dest");
+    await put(src, "paired.txt", randomBytes(4096));
+    const plan = await planFor(src);
+
+    const receiverCodes: string[] = [];
+    const senderCodes: string[] = [];
+    const sender = await makeSenderState(base);
+    const receiverStore = await FileTrustStore.open(path.join(base, "receiver-store"));
+    const {
+      receiver,
+      port,
+      identity: receiverIdentity,
+    } = await startReceiver(dest, {
+      trustStore: receiverStore,
+      autoAccept: true,
+      onPair: (info) => {
+        receiverCodes.push(info.code);
+        return true;
+      },
+    });
+    const onPair = (info: PairingInfo) => {
+      senderCodes.push(info.code);
+      return true;
+    };
+
+    const firstSession = receiver.nextSession();
+    const first = await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair,
+      plan,
+    });
+    const firstReceived = await firstSession;
+    expect(first.filesSent).toBe(1);
+    expect(firstReceived.filesVerified).toBe(1);
+    expect(senderCodes).toHaveLength(1);
+    expect(receiverCodes).toHaveLength(1);
+    expect(senderCodes[0]).toBe(receiverCodes[0]);
+    expect(senderCodes[0]).toBe(
+      derivePairingCode(sender.identity.fingerprint, receiverIdentity.fingerprint),
+    );
+    expect(senderCodes[0]).toMatch(/^\d{4}$/);
+    expect(sender.trustStore.findTrusted(receiverIdentity.fingerprint)?.deviceId).toBe("recv-id");
+    expect(receiverStore.findTrusted(sender.identity.fingerprint)?.deviceId).toBe("send-id");
+
+    // Second connection: no pairing prompt on either side.
+    const secondSession = receiver.nextSession();
+    const second = await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair,
+      plan,
+    });
+    const secondReceived = await secondSession;
+    expect(second.filesSent).toBe(1);
+    expect(secondReceived.filesVerified).toBe(1);
+    expect(senderCodes).toHaveLength(1);
+    expect(receiverCodes).toHaveLength(1);
+  });
+
+  it("declining pairing blocks the transfer and writes nothing", {
+    timeout: 30_000,
+  }, async () => {
+    const base = await makeTemp("etherlink-t7-");
+    const src = path.join(base, "Blocked");
+    const dest = path.join(base, "dest");
+    await put(src, "secret.bin", randomBytes(2048));
+    const plan = await planFor(src);
+
+    const sender = await makeSenderState(base);
+    const receiverStore = await FileTrustStore.open(path.join(base, "receiver-store"));
+    const {
+      receiver,
+      port,
+      identity: receiverIdentity,
+    } = await startReceiver(dest, {
+      trustStore: receiverStore,
+      autoAccept: true,
+      onPair: () => false,
+    });
+    const sessionOutcome = receiver.nextSession().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    const sendError = await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    const receiveError = await sessionOutcome;
+
+    expect(sendError).toBeInstanceOf(EtherLinkError);
+    expect((sendError as EtherLinkError).code).toBe("pairing_declined");
+    expect(receiveError).toBeInstanceOf(EtherLinkError);
+    expect((receiveError as EtherLinkError).code).toBe("pairing_declined");
+    expect(sender.trustStore.findTrusted(receiverIdentity.fingerprint)).toBeNull();
+    expect(receiverStore.findTrusted(sender.identity.fingerprint)).toBeNull();
+    expect(await walkFiles(dest)).toEqual([]);
+  });
+
+  it("requires pairing again when a known device ID presents a new certificate", {
+    timeout: 30_000,
+  }, async () => {
+    const base = await makeTemp("etherlink-t8-");
+    const src = path.join(base, "Repin");
+    const dest = path.join(base, "dest");
+    await put(src, "file.txt", "hello");
+    const plan = await planFor(src);
+
+    const sender = await makeSenderState(base);
+    const receiverStore = await FileTrustStore.open(path.join(base, "receiver-store"));
+    let allowPair = true;
+    let receiverPairPrompts = 0;
+    const { receiver, port } = await startReceiver(dest, {
+      trustStore: receiverStore,
+      autoAccept: true,
+      onPair: () => {
+        receiverPairPrompts++;
+        return allowPair;
+      },
+    });
+
+    // First connection pairs and transfers normally.
+    const firstSession = receiver.nextSession();
+    await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+    });
+    await firstSession;
+    expect(receiverPairPrompts).toBe(1);
+    expect(await walkFiles(dest)).toEqual(["Repin/file.txt"]);
+
+    // Same device ID, new certificate: the receiver must not trust it silently.
+    allowPair = false;
+    const impostorIdentity = generateDeviceIdentity("send-id");
+    expect(impostorIdentity.fingerprint).not.toBe(sender.identity.fingerprint);
+    const impostorStore = await FileTrustStore.open(path.join(base, "impostor-store"));
+    const blockedSession = receiver.nextSession().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    const sendError = await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: impostorIdentity,
+      trustStore: impostorStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    const receiveError = await blockedSession;
+
+    expect(receiverPairPrompts).toBe(2);
+    expect(sendError).toBeInstanceOf(EtherLinkError);
+    expect((sendError as EtherLinkError).code).toBe("pairing_declined");
+    expect(receiveError).toBeInstanceOf(EtherLinkError);
+    expect((receiveError as EtherLinkError).code).toBe("pairing_declined");
+    expect(receiverStore.findTrusted(impostorIdentity.fingerprint)).toBeNull();
+    expect(receiverStore.findTrusted(sender.identity.fingerprint)?.fingerprint).toBe(
+      sender.identity.fingerprint,
+    );
+    expect(await walkFiles(dest)).toEqual(["Repin/file.txt"]);
+  });
+
+  it("always accept from a device is off by default and persists after opt-in", {
+    timeout: 30_000,
+  }, async () => {
+    const base = await makeTemp("etherlink-t9-");
+    const src = path.join(base, "Always");
+    const dest = path.join(base, "dest");
+    await put(src, "a.txt", randomBytes(1024));
+    const plan = await planFor(src);
+
+    const sender = await makeSenderState(base);
+    const receiverStore = await FileTrustStore.open(path.join(base, "receiver-store"));
+    let offerPrompts = 0;
+    const {
+      receiver,
+      port,
+      identity: receiverIdentity,
+    } = await startReceiver(dest, {
+      trustStore: receiverStore,
+      onOffer: () => {
+        offerPrompts++;
+        return "always_accept";
+      },
+    });
+
+    const firstSession = receiver.nextSession();
+    await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+    });
+    await firstSession;
+    expect(offerPrompts).toBe(1);
+    expect(receiverStore.findTrusted(sender.identity.fingerprint)?.autoAccept).toBe(true);
+    expect(sender.trustStore.findTrusted(receiverIdentity.fingerprint)?.autoAccept).toBe(false);
+
+    const secondSession = receiver.nextSession();
+    await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+    });
+    await secondSession;
+    expect(offerPrompts).toBe(1);
   });
 });

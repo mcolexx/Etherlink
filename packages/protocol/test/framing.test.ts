@@ -124,7 +124,16 @@ describe("fuzzed malformed frames", () => {
 
 describe("control messages", () => {
   const samples: ControlMessage[] = [
-    { type: "hello", protocolVersion: 1, deviceId: "dev-1", deviceName: "PC", capabilities: [] },
+    {
+      type: "hello",
+      protocolVersion: PROTOCOL_VERSION,
+      deviceId: "dev-1",
+      deviceName: "PC",
+      capabilities: [],
+      pairingRequired: false,
+    },
+    { type: "pair_result", ok: true },
+    { type: "pair_result", ok: false, reason: "declined_by_user" },
     {
       type: "offer",
       sessionId: "s1",
@@ -195,6 +204,44 @@ describe("control messages", () => {
 
   it("rejects known types with invalid fields", () => {
     expect(parseControlMessage('{"type":"hello","protocolVersion":-1}')).toEqual({
+      ok: false,
+      error: "invalid_fields",
+    });
+    // A v2 HELLO without pairingRequired still parses so the receiver can
+    // reject it with protocol_version before pairing or file data.
+    const legacyHello = parseControlMessage(
+      JSON.stringify({
+        type: "hello",
+        protocolVersion: 2,
+        deviceId: "dev-1",
+        deviceName: "PC",
+        capabilities: [],
+      }),
+    );
+    expect(legacyHello).toEqual({
+      ok: true,
+      message: {
+        type: "hello",
+        protocolVersion: 2,
+        deviceId: "dev-1",
+        deviceName: "PC",
+        capabilities: [],
+        pairingRequired: false,
+      },
+    });
+    expect(
+      parseControlMessage(
+        JSON.stringify({
+          type: "hello",
+          protocolVersion: PROTOCOL_VERSION,
+          deviceId: "dev-1",
+          deviceName: "PC",
+          capabilities: [],
+          pairingRequired: "yes",
+        }),
+      ),
+    ).toEqual({ ok: false, error: "invalid_fields" });
+    expect(parseControlMessage(JSON.stringify({ type: "pair_result", ok: "yes" }))).toEqual({
       ok: false,
       error: "invalid_fields",
     });

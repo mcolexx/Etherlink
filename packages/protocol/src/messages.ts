@@ -21,8 +21,21 @@ export const helloMessageSchema = z.object({
   deviceId: z.string().min(1).max(128),
   deviceName: z.string().min(1).max(255),
   capabilities: z.array(z.string().min(1).max(64)).max(64),
+  /**
+   * True when this side does not yet trust the peer's certificate fingerprint.
+   * Defaults to false on parse so a v2 HELLO can still reach the protocol
+   * version check and fail with protocol_version.
+   */
+  pairingRequired: z.boolean().default(false),
 });
 export type HelloMessage = z.infer<typeof helloMessageSchema>;
+
+export const pairResultMessageSchema = z.object({
+  type: z.literal("pair_result"),
+  ok: z.boolean(),
+  reason: z.string().min(1).max(500).optional(),
+});
+export type PairResultMessage = z.infer<typeof pairResultMessageSchema>;
 
 export const offerMessageSchema = z.object({
   type: z.literal("offer"),
@@ -133,6 +146,7 @@ export type ErrorMessage = z.infer<typeof errorMessageSchema>;
 
 export const controlMessageSchema = z.discriminatedUnion("type", [
   helloMessageSchema,
+  pairResultMessageSchema,
   offerMessageSchema,
   manifestChunkMessageSchema,
   acceptMessageSchema,
@@ -151,6 +165,7 @@ export type ControlMessage = z.infer<typeof controlMessageSchema>;
 
 const KNOWN_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   "hello",
+  "pair_result",
   "offer",
   "manifest_chunk",
   "accept",

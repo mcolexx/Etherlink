@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -8,8 +7,12 @@ import {
   type AdapterFacts,
   buildPlan,
   EtherLinkError,
+  FileTrustStore,
   isLinkLocalIpv6,
+  loadOrCreateIdentity,
+  type OfferDecision,
   type OfferInfo,
+  type PairingInfo,
   type PeerInfo,
   type PlatformFacts,
   type ReceiveProgress,
@@ -33,8 +36,8 @@ const MAX_DISCOVER_MS = 60_000;
 const USAGE = `EtherLink CLI (protocol v${PROTOCOL_VERSION})
 
 Usage:
-  etherlink send <path> [--host <ip>] [--port <n>] [--peer <id|name>] [--discover-ms <n>] [--rename-invalid]
-  etherlink receive [--dir <folder>] [--host <ip>] [--port <n>] [--auto-accept]
+  etherlink send <path> [--host <ip>] [--port <n>] [--peer <id|name>] [--discover-ms <n>] [--rename-invalid] [--name <name>] [--data-dir <folder>]
+  etherlink receive [--dir <folder>] [--host <ip>] [--port <n>] [--auto-accept] [--name <name>] [--data-dir <folder>]
 
 Options:
   --host <ip>         Peer address to connect to (send), or listen address (receive).
@@ -44,8 +47,15 @@ Options:
   --discover-ms <n>   How long to wait for discovery announcements. Default ${DEFAULT_DISCOVER_MS}.
   --rename-invalid    Rename files whose names are invalid on Windows instead of skipping them.
   --dir <folder>      Where received files are saved. Default ~/EtherLink.
-  --auto-accept       Accept every valid incoming offer without asking.
+  --auto-accept       Accept valid offers from paired devices without asking. Pairing still
+                      needs the 4-digit code confirmation.
+  --name <name>       Device name shown to peers. Saved in settings.
+  --data-dir <folder> Folder for the device identity, trusted devices, and settings.
+                      Default: %LOCALAPPDATA%\\EtherLink on Windows, ~/.etherlink elsewhere.
   -h, --help          Show this help.
+
+Transfers use TLS 1.3. On the first connection with a new device, both laptops show the
+same 4-digit code. Confirm it on both sides to pair and pin the certificate.
 `;
 
 interface SendCliOptions {
@@ -54,6 +64,8 @@ interface SendCliOptions {
   peer: string | undefined;
   discoverMs: number;
   renameInvalid: boolean;
+  name: string | undefined;
+  dataDir: string;
 }
 
 interface ReceiveCliOptions {
@@ -61,11 +73,36 @@ interface ReceiveCliOptions {
   port: number;
   dir: string;
   autoAccept: boolean;
+  name: string | undefined;
+  dataDir: string;
 }
 
-function deviceId(): string {
-  // Ephemeral for Phase 3. A persisted device identity + certificate arrives in Phase 4.
-  return randomUUID();
+function defaultDataDir(): string {
+  const localAppData = process.env.LOCALAPPDATA;
+  if (process.platform === "win32" && localAppData) return path.join(localAppData, "EtherLink");
+  return path.join(os.homedir(), ".etherlink");
+}
+
+function ask(rl: ReturnType<typeof createInterface>, question: string): Promise<string> {
+  return new Promise<string>((resolve) => rl.question(question, resolve));
+}
+
+async function loadLocalState(dataDir: string, nameOption: string | undefined) {
+  const identity = await loadOrCreateIdentity(dataDir);
+  const trustStore = await FileTrustStore.open(dataDir);
+  if (nameOption !== undefined) await trustStore.setDeviceName(nameOption);
+  const deviceName = trustStore.deviceName ?? os.hostname();
+  return { identity, trustStore, deviceName };
+}
+
+function pairPrompt(rl: ReturnType<typeof createInterface>) {
+  return async (info: PairingInfo): Promise<boolean> => {
+    console.log(`\nPairing with ${info.peerDeviceName} (${info.peerDeviceId}).`);
+    console.log(`Code: ${info.code}`);
+    console.log("Check that the other laptop shows the same code.");
+    const answer = await ask(rl, "Confirm pairing? [y/N] ");
+    return /^y(es)?$/i.test(answer.trim());
+  };
 }
 
 function writeProgressLine(line: string): void {
@@ -186,8 +223,16 @@ async function runSend(source: string | undefined, options: SendCliOptions): Pro
     return 1;
   }
 
-  const id = deviceId();
-  const name = os.hostname();
+  let state: Awaited<ReturnType<typeof loadLocalState>>;
+  try {
+    state = await loadLocalState(options.dataDir, options.name);
+  } catch (err) {
+    console.error(
+      `Could not load device identity/settings: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return 1;
+  }
+  const { identity, trustStore, deviceName } = state;
   let target: { host: string; port: number } | null = options.host
     ? { host: options.host, port: options.port }
     : null;
@@ -211,8 +256,8 @@ async function runSend(source: string | undefined, options: SendCliOptions): Pro
     }
     const discovery = new UdpDiscoveryService({
       platform,
-      deviceId: id,
-      deviceName: name,
+      deviceId: identity.deviceId,
+      deviceName,
       protocolVersion: PROTOCOL_VERSION,
       transferPort: options.port,
       announce: false,
@@ -238,6 +283,7 @@ async function runSend(source: string | undefined, options: SendCliOptions): Pro
   }
   if (!target) return 1;
 
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
   const controller = new AbortController();
   const onSigint = () => {
     console.error("\nCancelling...");
@@ -249,8 +295,10 @@ async function runSend(source: string | undefined, options: SendCliOptions): Pro
     const summary = await sendTransfer({
       host: target.host,
       port: target.port,
-      deviceId: id,
-      deviceName: name,
+      identity,
+      deviceName,
+      trustStore,
+      onPair: pairPrompt(rl),
       plan,
       signal: controller.signal,
       onProgress: (progress: SendProgress) => {
@@ -283,32 +331,50 @@ async function runSend(source: string | undefined, options: SendCliOptions): Pro
     return 1;
   } finally {
     process.off("SIGINT", onSigint);
+    rl.close();
   }
 }
 
 async function runReceive(options: ReceiveCliOptions): Promise<number> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const id = deviceId();
-  const name = os.hostname();
+  let state: Awaited<ReturnType<typeof loadLocalState>>;
+  try {
+    state = await loadLocalState(options.dataDir, options.name);
+  } catch (err) {
+    rl.close();
+    console.error(
+      `Could not load device identity/settings: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return 1;
+  }
+  const { identity, trustStore, deviceName } = state;
   const platform = cachedPlatform();
   const receiver = new Receiver({
     host: options.host,
     port: options.port,
     receiveDir: options.dir,
-    deviceId: id,
-    deviceName: name,
+    identity,
+    deviceName,
+    trustStore,
+    onPair: pairPrompt(rl),
     autoAccept: options.autoAccept,
     onOffer: options.autoAccept
       ? undefined
-      : async (offer: OfferInfo) => {
+      : async (offer: OfferInfo): Promise<OfferDecision> => {
           const target = path.join(offer.destinationDir, offer.topLevelName);
-          const answer = await new Promise<string>((resolve) => {
-            rl.question(
-              `\n${offer.deviceName} wants to send ${offer.fileCount} files (${formatBytes(offer.totalBytes)}).\nSave to: ${target}\nFree space: ${formatBytes(offer.freeBytes)}\nAccept? [y/N] `,
-              resolve,
-            );
-          });
-          return /^y(es)?$/i.test(answer.trim());
+          console.log(
+            `\n${offer.deviceName} wants to send ${offer.fileCount} files (${formatBytes(offer.totalBytes)}).`,
+          );
+          console.log(`Save to: ${target}`);
+          console.log(`Free space: ${formatBytes(offer.freeBytes)}`);
+          const answer = await ask(
+            rl,
+            "Accept, Decline, or Always accept from this device? [y/n/a] ",
+          );
+          const trimmed = answer.trim().toLowerCase();
+          if (trimmed === "a" || trimmed === "always") return "always_accept";
+          if (/^y(es)?$/.test(trimmed)) return "accept";
+          return "decline";
         },
     onProgress: (progress: ReceiveProgress) => {
       writeProgressLine(progressLine("Receiving", progress));
@@ -336,9 +402,9 @@ async function runReceive(options: ReceiveCliOptions): Promise<number> {
     }
     const hostLabel = address.host === "::" ? "all interfaces" : address.host;
     console.log(
-      `EtherLink receive ready on ${hostLabel} port ${address.port} · saving to ${options.dir}`,
+      `EtherLink receive ready on ${hostLabel} port ${address.port} · saving to ${options.dir} · TLS 1.3`,
     );
-    console.log(`Device: ${name} · id ${id}`);
+    console.log(`Device: ${deviceName} · id ${identity.deviceId}`);
     if (adapters.length === 0) {
       console.warn(
         "No wired Ethernet adapter with an IPv6 link-local address was found. Senders cannot discover this device.",
@@ -354,8 +420,8 @@ async function runReceive(options: ReceiveCliOptions): Promise<number> {
     }
     discovery = new UdpDiscoveryService({
       platform,
-      deviceId: id,
-      deviceName: name,
+      deviceId: identity.deviceId,
+      deviceName,
       protocolVersion: PROTOCOL_VERSION,
       transferPort: address.port,
       onWarning: (message) => console.warn(`Discovery: ${message}`),
@@ -412,6 +478,8 @@ async function main(): Promise<number> {
         dir: { type: "string" },
         peer: { type: "string" },
         "discover-ms": { type: "string" },
+        name: { type: "string" },
+        "data-dir": { type: "string" },
         "auto-accept": { type: "boolean" },
         "rename-invalid": { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -431,6 +499,8 @@ async function main(): Promise<number> {
     dir?: string;
     peer?: string;
     "discover-ms"?: string;
+    name?: string;
+    "data-dir"?: string;
     "auto-accept"?: boolean;
     "rename-invalid"?: boolean;
     help?: boolean;
@@ -457,6 +527,22 @@ async function main(): Promise<number> {
     discoverMs = parsedMs;
   }
 
+  if (values.name !== undefined) {
+    const trimmed = values.name.trim();
+    if (trimmed.length < 1 || trimmed.length > 255) {
+      console.error(`invalid --name value: ${values.name}`);
+      return 2;
+    }
+  }
+  let dataDir = defaultDataDir();
+  if (values["data-dir"] !== undefined) {
+    if (values["data-dir"].trim().length === 0) {
+      console.error(`invalid --data-dir value: ${values["data-dir"]}`);
+      return 2;
+    }
+    dataDir = path.resolve(values["data-dir"]);
+  }
+
   if (command === "send") {
     return runSend(rest[0], {
       host: values.host,
@@ -464,6 +550,8 @@ async function main(): Promise<number> {
       peer: values.peer,
       discoverMs,
       renameInvalid: Boolean(values["rename-invalid"]),
+      name: values.name,
+      dataDir,
     });
   }
   if (command === "receive") {
@@ -472,6 +560,8 @@ async function main(): Promise<number> {
       port,
       dir: values.dir ? path.resolve(values.dir) : path.join(os.homedir(), "EtherLink"),
       autoAccept: Boolean(values["auto-accept"]),
+      name: values.name,
+      dataDir,
     });
   }
 
