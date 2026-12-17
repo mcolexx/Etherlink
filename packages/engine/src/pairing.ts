@@ -1,7 +1,7 @@
 import type { FrameChannel } from "./channel.js";
 import { readExpectedControl } from "./control.js";
 import { TransferFailedError } from "./errors.js";
-import { type DeviceIdentity, derivePairingCode } from "./identity.js";
+import { type DeviceIdentity, derivePairingCode, type PairingKeyExporter } from "./identity.js";
 import type { TrustStore } from "./trust-store.js";
 
 export interface PairingInfo {
@@ -9,13 +9,14 @@ export interface PairingInfo {
   peerDeviceName: string;
   /** Peer certificate fingerprint (lowercase SHA-256 hex). */
   fingerprint: string;
-  /** 4-digit code derived from both certificate fingerprints. */
+  /** Six-digit code derived from this TLS session and both certificate fingerprints. */
   code: string;
   role: "sender" | "receiver";
 }
 
 export interface PairingParams {
   channel: FrameChannel;
+  tlsSocket: PairingKeyExporter;
   identity: DeviceIdentity;
   trustStore: TrustStore;
   peer: { deviceId: string; deviceName: string; fingerprint: string };
@@ -27,13 +28,14 @@ export interface PairingParams {
 }
 
 /**
- * First-connection pairing: both sides display the same 4-digit code derived
- * from both certificate fingerprints, ask their user to confirm, and exchange
- * pair_result. Both must confirm before either side pins the peer certificate.
+ * First-connection pairing: both sides display the same session-bound code,
+ * ask their user to confirm, and exchange pair_result. Both must confirm
+ * before either side pins the peer certificate.
  */
 export async function runPairingHandshake(params: PairingParams): Promise<void> {
-  const { channel, identity, trustStore, peer, role, onPair, timeoutMs, signal } = params;
-  const code = derivePairingCode(identity.fingerprint, peer.fingerprint);
+  const { channel, tlsSocket, identity, trustStore, peer, role, onPair, timeoutMs, signal } =
+    params;
+  const code = derivePairingCode(tlsSocket, identity.fingerprint, peer.fingerprint);
   let confirmed = false;
   if (onPair) {
     try {

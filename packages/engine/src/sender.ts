@@ -298,6 +298,7 @@ export async function sendTransfer(options: SenderOptions): Promise<SendSummary>
     if (!senderTrusted || hello.pairingRequired) {
       await runPairingHandshake({
         channel,
+        tlsSocket: socket,
         identity: options.identity,
         trustStore: options.trustStore,
         peer: {

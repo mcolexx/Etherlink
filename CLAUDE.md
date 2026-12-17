@@ -11,7 +11,7 @@ The source of truth for what we build and in what order is the project brief
 - Phase 1 (Foundation): done. Protocol package, path safety, engine interfaces, ADRs, project skills.
 - Phase 2 (Engine core on loopback): done. Scanner, preflight, streaming transfer with SHA-256, temp file + fsync + atomic commit, collision auto-rename, resume journal, CLI, fault-injection proxy, tests.
 - Phase 3 (real cable: discovery and transport): done, protocol v2. UDP multicast discovery on `ff02::1` (port 47801), IPv6 link-local TCP with zone suffix, CLI discovery (`--peer`, `--discover-ms`), slow-link warning. Two-laptop retest (2026-12-17, commit `64572f9`) passed: automatic discovery found the receiver 5/5 within the 5 s timeout, selected the wired path, and each transfer verified all files; see evidence in `docs/spike-results.md`.
-- Phase 4 (trust): done, protocol v3. TLS 1.3 with per-device self-signed certificates and pinned SHA-256 fingerprints. First connection pairs with a 4-digit code derived from both fingerprints; later connections verify silently. Accept prompt has accept, decline, and always-accept-per-device; identity, trusted devices, and settings persist in the data dir. Verified with loopback tests, CLI loopback, and this laptop's Ethernet link-local address; two-laptop trust retest not yet run. See `docs/adr/0004-trust.md`.
+- Phase 4 (trust): implemented, protocol v4. TLS 1.3 with per-device self-signed certificates and pinned SHA-256 fingerprints. First connection pairs with a six-digit code derived from TLS exporter material and both fingerprints; later connections verify silently. Accept prompt has accept, decline, and always-accept-per-device; identity, trusted devices, and settings persist in the data dir. Verified with loopback tests, CLI loopback, and this laptop's Ethernet link-local address; two-laptop trust retest not yet run. See `docs/adr/0004-trust.md`.
 - Pending: two-laptop Spike B throughput check, the ROGNOVA snapshot files from the 2026-12-17 run (to be added), and a two-laptop Phase 4 trust retest. Next phase to start: Phase 5 (reliability: reconnect, resume, pacing) — not started; start it in a new session.
 
 ## Repository layout
@@ -60,7 +60,7 @@ pnpm lint             # biome check
 pnpm format           # biome format --write
 ```
 
-CLI over a cable (two laptops, two terminals). On the first connection both laptops show the same 4-digit code; confirm it on both. `receive` then asks to accept, decline, or always accept. `--auto-accept` skips the offer prompt for paired devices but does not skip pairing:
+CLI over a cable (two laptops, two terminals). On the first connection both laptops show the same six-digit code; confirm it on both. `receive` then asks to accept, decline, or always accept. `--auto-accept` skips the offer prompt for paired devices but does not skip pairing:
 
 ```bash
 node apps/cli/dist/index.js receive --port 47800 --dir D:/EtherLink
@@ -77,8 +77,8 @@ node apps/cli/dist/index.js send "D:/FolderToSend" --host 127.0.0.1 --port 47800
 ## Engine notes
 
 - Wire frame: `[u8 kind][u32be length][payload]`. Kind 1 = JSON control message, kind 2 = raw data chunk. Caps: control 1 MiB, data 256 KiB, chunk 64 KiB.
-- Discovery announcement (protocol v3): unframed UTF-8 JSON sent to UDP multicast `ff02::1` port 47801, one per usable adapter. Schema and parser live in `packages/protocol/src/discovery.ts` (magic `etherlink-discovery`, device ID, device name, protocol version, transfer port, 4 KiB cap). Virtual adapters are ignored; wired adapters come first.
-- Trust flow (protocol v3): TLS 1.3 handshake with client certificates → HELLO (each side sets `pairingRequired` from its trust store) → if either side needs pairing, both show the 4-digit code from the two certificate fingerprints and exchange `pair_result` → OFFER → MANIFEST_CHUNK* → ACCEPT/DECLINE → RESUME_STATE → (FILE_START → data* → FILE_END → FILE_ACK)* → FILE_SKIP for files that changed or became unreadable.
+- Discovery announcement (protocol v4): unframed UTF-8 JSON sent to UDP multicast `ff02::1` port 47801, one per usable adapter. Schema and parser live in `packages/protocol/src/discovery.ts` (magic `etherlink-discovery`, device ID, device name, protocol version, transfer port, 4 KiB cap). Virtual adapters are ignored; wired adapters come first.
+- Trust flow (protocol v4): TLS 1.3 handshake with client certificates → HELLO (each side sets `pairingRequired` from its trust store) → if either side needs pairing, both show the six-digit code derived from TLS exporter material and the two certificate fingerprints, then exchange `pair_result` → OFFER → MANIFEST_CHUNK* → ACCEPT/DECLINE → RESUME_STATE → (FILE_START → data* → FILE_END → FILE_ACK)* → FILE_SKIP for files that changed or became unreadable.
 - Transfer flow after pairing: OFFER → MANIFEST_CHUNK* → ACCEPT/DECLINE → RESUME_STATE → (FILE_START → data* → FILE_END → FILE_ACK)* → FILE_SKIP for files that changed or became unreadable.
 - Receiver writes to `<final>.etherlink-part`, hashes SHA-256 while writing, fsyncs, then commits with hard link (no overwrite) or rename fallback. Timestamps are preserved.
 - A dropped connection keeps the resume journal (`.etherlink-journal-<session>.json`); an explicit CANCEL clears it. Reconnect logic is Phase 5.

@@ -1,6 +1,7 @@
 import type { KeyObject } from "node:crypto";
 import {
   createHash,
+  createHmac,
   createPrivateKey,
   generateKeyPairSync,
   randomBytes,
@@ -10,6 +11,7 @@ import {
 } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { TLSSocket } from "node:tls";
 import { createSecureContext } from "node:tls";
 import { EtherLinkError } from "./errors.js";
 import { writeFileAtomic } from "./storage.js";
@@ -203,16 +205,23 @@ export function peerCertificateFingerprint(
   return fingerprintFromDer(certificate.raw);
 }
 
-/**
- * Derive the 4-digit pairing code from both certificate fingerprints. The order
- * of arguments does not matter, so both devices show the same code.
- */
-export function derivePairingCode(fingerprintA: string, fingerprintB: string): string {
+export type PairingKeyExporter = Pick<TLSSocket, "exportKeyingMaterial">;
+
+/** Derive a six-digit, per-session pairing code bound to both peer certificates. */
+export function derivePairingCode(
+  tlsSocket: PairingKeyExporter,
+  fingerprintA: string,
+  fingerprintB: string,
+): string {
   const sorted = [fingerprintA.toLowerCase(), fingerprintB.toLowerCase()].sort();
-  const digest = createHash("sha256")
-    .update(`etherlink-pairing-v1:${sorted[0]}:${sorted[1]}`, "utf8")
-    .digest();
-  return String(digest.readUInt32BE(0) % 10_000).padStart(4, "0");
+  const context = Buffer.from(`etherlink-pairing-v2:${sorted[0]}:${sorted[1]}`, "utf8");
+  const keyingMaterial = tlsSocket.exportKeyingMaterial(
+    32,
+    "EXPORTER-EtherLink-Pairing-v2",
+    context,
+  );
+  const digest = createHmac("sha256", keyingMaterial).update(context).digest();
+  return String(digest.readUInt32BE(0) % 1_000_000).padStart(6, "0");
 }
 
 /**

@@ -48,14 +48,14 @@ Options:
   --rename-invalid    Rename files whose names are invalid on Windows instead of skipping them.
   --dir <folder>      Where received files are saved. Default ~/EtherLink.
   --auto-accept       Accept valid offers from paired devices without asking. Pairing still
-                      needs the 4-digit code confirmation.
+                      needs the six-digit code confirmation.
   --name <name>       Device name shown to peers. Saved in settings.
   --data-dir <folder> Folder for the device identity, trusted devices, and settings.
                       Default: %LOCALAPPDATA%\\EtherLink on Windows, ~/.etherlink elsewhere.
   -h, --help          Show this help.
 
 Transfers use TLS 1.3. On the first connection with a new device, both laptops show the
-same 4-digit code. Confirm it on both sides to pair and pin the certificate.
+same six-digit code. Confirm it on both sides to pair and pin the certificate.
 `;
 
 interface SendCliOptions {

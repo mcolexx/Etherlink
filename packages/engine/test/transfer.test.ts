@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   buildPlan,
   type DeviceIdentity,
-  derivePairingCode,
   EtherLinkError,
   FileTrustStore,
   generateDeviceIdentity,
@@ -454,10 +453,7 @@ describe("loopback transfer", () => {
     expect(senderCodes).toHaveLength(1);
     expect(receiverCodes).toHaveLength(1);
     expect(senderCodes[0]).toBe(receiverCodes[0]);
-    expect(senderCodes[0]).toBe(
-      derivePairingCode(sender.identity.fingerprint, receiverIdentity.fingerprint),
-    );
-    expect(senderCodes[0]).toMatch(/^\d{4}$/);
+    expect(senderCodes[0]).toMatch(/^\d{6}$/);
     expect(sender.trustStore.findTrusted(receiverIdentity.fingerprint)?.deviceId).toBe("recv-id");
     expect(receiverStore.findTrusted(sender.identity.fingerprint)?.deviceId).toBe("send-id");
 
@@ -477,6 +473,53 @@ describe("loopback transfer", () => {
     expect(secondReceived.filesVerified).toBe(1);
     expect(senderCodes).toHaveLength(1);
     expect(receiverCodes).toHaveLength(1);
+  });
+
+  it("derives a fresh pairing code for each TLS session", {
+    timeout: 30_000,
+  }, async () => {
+    const base = await makeTemp("etherlink-t6b-");
+    const src = path.join(base, "FreshCode");
+    await put(src, "file.txt", "hello");
+    const plan = await planFor(src);
+    const senderIdentity = generateDeviceIdentity("send-id");
+    const receiverIdentity = generateDeviceIdentity("recv-id");
+    const codes: Array<{ sender: string; receiver: string }> = [];
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const senderStore = await FileTrustStore.open(path.join(base, `sender-${attempt}`));
+      const receiverStore = await FileTrustStore.open(path.join(base, `receiver-${attempt}`));
+      const { receiver, port } = await startReceiver(path.join(base, `dest-${attempt}`), {
+        identity: receiverIdentity,
+        trustStore: receiverStore,
+        autoAccept: true,
+        onPair: (info) => {
+          codes[attempt]!.receiver = info.code;
+          return true;
+        },
+      });
+      codes[attempt] = { sender: "", receiver: "" };
+
+      const session = receiver.nextSession();
+      await sendTransfer({
+        host: "127.0.0.1",
+        port,
+        identity: senderIdentity,
+        trustStore: senderStore,
+        deviceName: "TEST-SEND",
+        onPair: (info) => {
+          codes[attempt]!.sender = info.code;
+          return true;
+        },
+        plan,
+      });
+      await session;
+    }
+
+    expect(codes[0]!.sender).toMatch(/^\d{6}$/);
+    expect(codes[0]!.sender).toBe(codes[0]!.receiver);
+    expect(codes[1]!.sender).toBe(codes[1]!.receiver);
+    expect(codes[1]!.sender).not.toBe(codes[0]!.sender);
   });
 
   it("declining pairing blocks the transfer and writes nothing", {

@@ -66,14 +66,24 @@ describe("device identity", () => {
 });
 
 describe("pairing code", () => {
-  it("derives the same 4-digit code from both fingerprints in either order", () => {
+  it("derives a six-digit code from TLS exporter material and sorted fingerprints", () => {
     const a = "a".repeat(64);
     const b = "b".repeat(64);
-    const code = derivePairingCode(a, b);
-    expect(code).toMatch(/^\d{4}$/);
-    expect(derivePairingCode(b, a)).toBe(code);
-    expect(derivePairingCode(a, a)).not.toBe(code);
-    expect(derivePairingCode(a, b)).toBe("8741");
+    const exporter = {
+      exportKeyingMaterial: (length: number, label: string, context: Buffer) => {
+        expect(length).toBe(32);
+        expect(label).toBe("EXPORTER-EtherLink-Pairing-v2");
+        return createHash("sha256")
+          .update("test exporter secret")
+          .update(context)
+          .digest()
+          .subarray(0, length);
+      },
+    };
+    const code = derivePairingCode(exporter, a, b);
+    expect(code).toMatch(/^\d{6}$/);
+    expect(derivePairingCode(exporter, b, a)).toBe(code);
+    expect(derivePairingCode(exporter, a, a)).not.toBe(code);
   });
 });
 

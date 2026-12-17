@@ -394,6 +394,7 @@ export class Receiver {
       if (!receiverTrusted || hello.pairingRequired) {
         await runPairingHandshake({
           channel,
+          tlsSocket: socket,
           identity: opts.identity,
           trustStore: opts.trustStore,
           peer: {
