@@ -63,6 +63,24 @@ describe("device identity", () => {
     await fs.writeFile(path.join(dir, "identity.json"), "{not json", "utf8");
     await expect(loadOrCreateIdentity(dir)).rejects.toMatchObject({ code: "identity_invalid" });
   });
+
+  it("fails loudly when the identity key does not match its certificate", async () => {
+    const dir = await makeTemp("etherlink-id-mismatch-");
+    const first = generateDeviceIdentity("device-one");
+    const second = generateDeviceIdentity("device-two");
+    await fs.writeFile(
+      path.join(dir, "identity.json"),
+      JSON.stringify({
+        version: 1,
+        deviceId: first.deviceId,
+        privateKeyPem: first.privateKeyPem,
+        certificatePem: second.certificatePem,
+        createdAt: Date.now(),
+      }),
+      "utf8",
+    );
+    await expect(loadOrCreateIdentity(dir)).rejects.toMatchObject({ code: "identity_invalid" });
+  });
 });
 
 describe("pairing code", () => {

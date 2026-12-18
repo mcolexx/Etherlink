@@ -79,16 +79,20 @@ six-digit code bound to TLS exporter keying material.
 
 - Protocol tests: 18 pass, including HELLO `pairingRequired`, `pair_result`,
   and the v2 HELLO default path.
-- Engine tests: 131 pass, including 6 in `test/trust.test.ts` (identity
-  creation and reload, corrupt file, pairing-code order and six-digit format,
-  trust-store persistence, auto-accept default and reset) and 10 loopback
-  transfer tests over TLS 1.3 through the fault proxy: first-connection code
-  match, fresh code on a new TLS session, silent pinned verification on the
-  next connection, declined pairing, changed certificate for a known device
-  ID, always-accept default and persistence, corrupted byte in transit, dropped
-  connection with journal, cancel, and declined offer.
-- Workspace checks: `pnpm build`, `pnpm typecheck`, `pnpm test` (156 tests),
-  and `pnpm lint` pass.
+- Engine tests: 135 pass, including 7 in `test/trust.test.ts` (identity
+  creation and reload, corrupt file, key/certificate mismatch, pairing-code
+  order and six-digit format, trust-store persistence, auto-accept default and
+  reset) and 13 loopback transfer tests over TLS 1.3 through the fault proxy:
+  first-connection code match, fresh code on a new TLS session, silent pinned
+  verification on the next connection, pairing when only one side trusts the
+  peer, declined pairing from either side, missing prompt treated as decline,
+  changed certificate for a known device ID, always-accept default and
+  persistence, corrupted byte in transit, dropped connection with journal,
+  cancel, and declined offer.
+- Workspace checks: `pnpm build`, `pnpm typecheck`, `pnpm test` (160 tests),
+  and `pnpm lint` pass on tracked project files. Untracked Phase 4 CLI smoke
+  data folders in the workspace are not part of the commit and fail the
+  formatter check; ignore or remove them before a clean `pnpm lint`.
 - The CLI loopback and link-local smoke tests below were run on protocol v3
   before the session-bound code change; repeat them on v4 before phase release.
 - Two-laptop trust retest: not run in this session.
