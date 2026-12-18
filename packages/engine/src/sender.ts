@@ -435,9 +435,6 @@ export async function sendTransfer(options: SenderOptions): Promise<SendSummary>
       await readExpectedControl(channel, "accept", options.offerTimeoutMs ?? 300_000, signal);
       const resume = await readExpectedControl(channel, "resume_state", idle, signal);
       readerPromise = runReader();
-      // The link is healthy again: start a fresh reconnect budget for later drops.
-      reconnectDeadline = null;
-      retryDelay = initialDelay;
 
       const completed = new Set<number>();
       for (const index of resume.completed) {
@@ -567,6 +564,10 @@ export async function sendTransfer(options: SenderOptions): Promise<SendSummary>
           completedIndices.add(file.index);
           bytesCompleted += file.size;
         }
+        // Real progress: a fresh reconnect budget for later drops. A tampered
+        // link that never completes a file does not get a new budget.
+        reconnectDeadline = null;
+        retryDelay = initialDelay;
         inFlight = 0;
         currentFile = null;
         emit(true);

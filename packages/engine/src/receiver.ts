@@ -107,6 +107,9 @@ interface CurrentFileState {
 
 type SessionOutcome = { ok: true; value: ReceiveSummary } | { ok: false; error: Error };
 
+/** How long a TLS integrity failure is reported to the same peer's next connection. */
+const INTEGRITY_FAILURE_TTL_MS = 5 * 60 * 1000;
+
 function validateManifest(
   fileCount: number,
   totalBytes: number,
@@ -256,6 +259,7 @@ export class Receiver {
     fileCount: number;
     totalBytes: number;
   } | null = null;
+  private integrityFailure: { peerFingerprint: string; at: number } | null = null;
   private readonly results: SessionOutcome[] = [];
   private readonly waiters: Array<{
     resolve: (summary: ReceiveSummary) => void;
@@ -371,6 +375,7 @@ export class Receiver {
     const pacer = opts.writePacing === false ? null : new WritePacer(opts.writePacing ?? {});
     let releaseSleep: (() => void) | null = null;
     let sessionId = "";
+    let peerFingerprintFailed: string | null = null;
     let currentFile: CurrentFileState | null = null;
     let journal: JournalStore | null = null;
 
@@ -387,6 +392,7 @@ export class Receiver {
       if (!peerFingerprint) {
         throw new EtherLinkError("tls_peer_cert", "client did not present a certificate");
       }
+      peerFingerprintFailed = peerFingerprint;
       const hello = await readExpectedControl(channel, "hello", handshake);
       if (hello.protocolVersion !== PROTOCOL_VERSION) {
         await channel
@@ -400,6 +406,18 @@ export class Receiver {
           "protocol_version",
           `peer speaks protocol version ${hello.protocolVersion}, this build speaks ${PROTOCOL_VERSION}`,
         );
+      }
+      const integrityFailure = this.integrityFailure;
+      if (integrityFailure && Date.now() - integrityFailure.at > INTEGRITY_FAILURE_TTL_MS) {
+        this.integrityFailure = null;
+      } else if (integrityFailure && integrityFailure.peerFingerprint === peerFingerprint) {
+        // The last connection from this peer failed TLS record integrity.
+        // Tell its reconnect attempt not to keep retrying a tampered link.
+        this.integrityFailure = null;
+        const message =
+          "TLS record integrity check failed on the previous connection; check the link for tampering";
+        await channel.sendControl({ type: "error", code: "tls_error", message }).catch(() => {});
+        throw new TransferFailedError("tls_error", message);
       }
       const receiverTrusted = opts.trustStore.findTrusted(peerFingerprint) !== null;
       await channel.sendControl({
@@ -735,6 +753,9 @@ export class Receiver {
         currentFile = null;
       }
       const code = err instanceof EtherLinkError ? err.code : "unknown";
+      if (code === "tls_error" && peerFingerprintFailed) {
+        this.integrityFailure = { peerFingerprint: peerFingerprintFailed, at: Date.now() };
+      }
       if (
         this.resumableSession?.sessionId === sessionId &&
         code !== "connection_closed" &&

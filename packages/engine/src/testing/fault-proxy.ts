@@ -92,7 +92,7 @@ export function startFaultProxy(options: FaultProxyOptions): Promise<FaultProxy>
         corrupted = true;
       }
       c2s += forward.length;
-      stats.clientToServerBytes = c2s;
+      stats.clientToServerBytes += forward.length;
       upstream.write(forward);
     });
 

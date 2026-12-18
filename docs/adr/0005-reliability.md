@@ -24,8 +24,10 @@ files are verified.
    files from the receiver's journal are skipped; the in-flight file restarts
    from byte 0 (offset-based resume is a later upgrade). Retry delay starts at
    500 ms, doubles to a 5 s cap, and the reconnect budget is 120 s by default
-   (`reconnectTimeoutMs`; 0 disables reconnect). The budget resets after a
-   successful reconnect. TLS integrity errors (`tls_error`), protocol
+   (`reconnectTimeoutMs`; 0 disables reconnect). The budget resets only after
+   a file is acknowledged, so progress from repeated cable pulls gets a fresh
+   budget while a link that completes no file (for example a tampered link)
+   still reaches the limit. TLS integrity errors (`tls_error`), protocol
    violations, declines, pairing failures, and cancellation are not retried.
    Files skipped before a reconnect are replayed with `file_skip` so receiver
    counters stay consistent.
@@ -36,6 +38,12 @@ files are verified.
    a session after the receiver restarts, asks the user again. Cancel,
    decline, protocol failure, tamper failure, and completion clear the
    resumable state; connection loss and idle timeout keep it.
+   A TLS record integrity error also clears resumable state and is remembered
+   in memory for the same peer fingerprint for 5 minutes. On that peer's next
+   connection, after HELLO, the receiver sends the existing control message
+   `error { code: "tls_error" }` and closes. The sender treats `tls_error` as
+   non-retryable, so tamper fails fast even with default reconnect settings.
+   No new message or field is added.
 3. **Sleep inhibition.** `SleepInhibitor` is an engine interface
    (`inhibit(reason): () => void`). The sender holds one for the whole send,
    including reconnects; the receiver holds one per incoming session; both
@@ -73,9 +81,12 @@ files are verified.
 
 - A transient cable pull or idle timeout resumes without user action when the
   first offer was already accepted; no partial file is committed twice.
-- Tampering in transit fails with `tls_error` and is never retried; an abrupt
-  receiver close can look like a dropped link and will retry until the
-  reconnect budget ends, then fail loudly.
+- Tampering in transit fails with `tls_error` and is never retried. The
+  receiver reports the failure to the same peer's next reconnect using the
+  existing `error` control message, so the sender stops after at most one
+  retry instead of using the whole reconnect budget. An abrupt receiver close
+  from other causes can still look like a dropped link and retries until the
+  reconnect budget ends, then fails loudly.
 - The receiver forgets resumable state on process restart; resume then needs
   a normal offer acceptance.
 - Large transfers keep the system awake only when the host app injects a
@@ -89,11 +100,12 @@ files are verified.
 - Engine tests: 149 pass, including new tests for reconnect and resume after
   a fault-proxy drop at 62% of a 16 MiB transfer (first session fails, second
   succeeds with `resumedFiles: 1`, only the in-flight file restarts, all
-  three files verify, no part or journal left), sleep inhibitor acquire and
-  release on success and failure, source change skip with the rest of the
-  batch continuing, a received path over 260 characters, NFC normalization of
-  NFD paths, sender read-ahead ordering, receiver write pacing delays, and
-  long-path helpers.
+  three files verify, no part or journal left), a corrupted byte with default
+  reconnect settings failing fast with `tls_error` on both sides in under 5 s
+  and committing nothing, sleep inhibitor acquire and release on success and
+  failure, source change skip with the rest of the batch continuing, a
+  received path over 260 characters, NFC normalization of NFD paths, sender
+  read-ahead ordering, receiver write pacing delays, and long-path helpers.
 - Workspace checks: `pnpm build`, `pnpm typecheck`, and `pnpm test`
   (174 tests) pass. Biome check passes on changed project files; full
   `pnpm lint` still sees the untracked Phase 4 CLI smoke folder.

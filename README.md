@@ -59,7 +59,7 @@ Useful flags: `--host`, `--port`, `--peer`, `--discover-ms`, `--dir`, `--auto-ac
 
 Transfers use TLS 1.3. Each device creates a self-signed certificate on first run; trusting it pins its SHA-256 fingerprint. Identity and settings live in the data folder: `%LOCALAPPDATA%\EtherLink` on Windows, `~/.etherlink` elsewhere. Unpaired devices cannot send files. No admin rights and no network setting changes are needed.
 
-If the connection drops after the receiver accepts, the sender retries for up to 2 minutes with the same session ID. Completed files stay in the receiver's journal and are skipped; only the in-flight file starts again. The sender reads ahead while sending, the receiver adds a short adaptive pause after slow disk writes, and Windows paths longer than 260 characters use the extended-length prefix. Names are normalized to Unicode NFC on the wire.
+If the connection drops after the receiver accepts, the sender retries for up to 2 minutes with the same session ID. Completed files stay in the receiver's journal and are skipped; only the in-flight file starts again. Data changed in transit fails at once with `tls_error` and is not retried. The sender reads ahead while sending, the receiver adds a short adaptive pause after slow disk writes, and Windows paths longer than 260 characters use the extended-length prefix. Names are normalized to Unicode NFC on the wire.
 
 ## Documentation
 

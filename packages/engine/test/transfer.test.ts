@@ -230,6 +230,7 @@ describe("loopback transfer", () => {
       (error: unknown) => error,
     );
     const sender = await makeSenderState(base);
+    const startedAt = Date.now();
     const sendError = await sendTransfer({
       host: proxy.host,
       port: proxy.port,
@@ -239,18 +240,20 @@ describe("loopback transfer", () => {
       onPair: () => true,
       plan,
       idleTimeoutMs: 10_000,
-      reconnectTimeoutMs: 0,
     }).then(
       () => null,
       (error: unknown) => error,
     );
+    const elapsedMs = Date.now() - startedAt;
     const receiveError = await sessionOutcome;
 
-    // TLS 1.3 integrity rejects the corrupted record; nothing is committed.
+    // TLS 1.3 integrity rejects the corrupted record and tamper fails fast,
+    // with default reconnect settings; nothing is committed.
     expect(sendError).toBeInstanceOf(EtherLinkError);
-    expect((sendError as EtherLinkError).code).not.toBe("cancelled");
+    expect((sendError as EtherLinkError).code).toBe("tls_error");
     expect(receiveError).toBeInstanceOf(EtherLinkError);
-    expect((receiveError as EtherLinkError).code).not.toBe("cancelled");
+    expect((receiveError as EtherLinkError).code).toBe("tls_error");
+    expect(elapsedMs).toBeLessThan(5_000);
     expect(proxy.stats.clientToServerBytes).toBeGreaterThan(6_000_000);
 
     // Nothing landed, no temp part left behind.
