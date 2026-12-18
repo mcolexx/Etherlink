@@ -93,6 +93,16 @@ describe("buildPlan", () => {
     expect(plan.totalBytes).toBe(3);
   });
 
+  it("normalizes NFD names to NFC and reports the rename", () => {
+    const nfd = "Folder/cafe\u0301.txt";
+    const plan = buildPlan(scan([entry(0, nfd, 1)]), { invalidNames: "skip" });
+    expect(plan.files).toHaveLength(1);
+    expect(plan.files[0]!.relativePath).toBe("Folder/caf\u00e9.txt");
+    expect(plan.renamed).toEqual([
+      { from: nfd, to: "Folder/caf\u00e9.txt", reason: "unicode-normalized" },
+    ]);
+  });
+
   it("handles Unicode duplicates and keeps the first spelling", () => {
     const nfc = "Folder/caf\u00e9.txt";
     const nfd = "Folder/cafe\u0301.txt";

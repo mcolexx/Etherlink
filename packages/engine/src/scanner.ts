@@ -1,7 +1,7 @@
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { findDuplicatePaths, validateRelativePath } from "./paths.js";
+import { findDuplicatePaths, fsPath, validateRelativePath } from "./paths.js";
 
 export interface ScanEntry {
   index: number;
@@ -40,7 +40,7 @@ function errnoCode(err: unknown): string {
  */
 export async function scanPath(rootAbsInput: string): Promise<ScanResult> {
   const rootAbs = path.resolve(rootAbsInput);
-  const rootStat = await fs.lstat(rootAbs);
+  const rootStat = await fs.lstat(fsPath(rootAbs));
   if (rootStat.isSymbolicLink()) throw new Error("cannot send a symbolic link");
   const rootName = path.basename(rootAbs);
   if (!rootName) throw new Error("cannot send a filesystem root");
@@ -52,7 +52,7 @@ export async function scanPath(rootAbsInput: string): Promise<ScanResult> {
   const addFile = async (absPath: string, relativePath: string): Promise<void> => {
     let stat: Awaited<ReturnType<typeof fs.lstat>>;
     try {
-      stat = await fs.lstat(absPath);
+      stat = await fs.lstat(fsPath(absPath));
     } catch (err) {
       problems.push({ kind: "unreadable", relativePath, absPath, detail: errnoCode(err) });
       return;
@@ -63,7 +63,7 @@ export async function scanPath(rootAbsInput: string): Promise<ScanResult> {
     }
     if (!stat.isFile()) return;
     try {
-      const handle = await fs.open(absPath, "r");
+      const handle = await fs.open(fsPath(absPath), "r");
       await handle.close();
     } catch (err) {
       problems.push({ kind: "unreadable", relativePath, absPath, detail: errnoCode(err) });
@@ -94,7 +94,7 @@ export async function scanPath(rootAbsInput: string): Promise<ScanResult> {
     const walk = async (dirAbs: string, relPrefix: string): Promise<void> => {
       let dirents: Dirent[];
       try {
-        dirents = await fs.readdir(dirAbs, { withFileTypes: true });
+        dirents = await fs.readdir(fsPath(dirAbs), { withFileTypes: true });
       } catch (err) {
         problems.push({
           kind: "unreadable",

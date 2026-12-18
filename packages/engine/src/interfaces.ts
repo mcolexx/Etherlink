@@ -51,6 +51,15 @@ export interface DiscoveryService {
   onPeer(handler: (peer: PeerInfo) => void): () => void;
 }
 
+/**
+ * Keeps the system awake during a transfer. The Phase 6 desktop main process
+ * wires Electron's powerSaveBlocker here; tests use a fake.
+ */
+export interface SleepInhibitor {
+  /** Prevent sleep; call the returned function to allow sleep again. */
+  inhibit(reason: string): () => void;
+}
+
 /** A byte-stream transport between two devices. TCP is the first implementation. */
 export interface TransportConnection {
   send(chunk: Uint8Array): Promise<void>;

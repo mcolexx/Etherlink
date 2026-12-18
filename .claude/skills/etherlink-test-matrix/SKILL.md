@@ -15,7 +15,8 @@ pnpm build && pnpm typecheck && pnpm test && pnpm lint
 - `packages/protocol`: framing round-trips, malformed/oversized frames, fuzzed
   frames, control message validation.
 - `packages/engine`: path-safety table, collision renaming, speed meter,
-  preflight plan, scanner, journal, and loopback transfers in
+  preflight plan with NFC names, sender read-ahead, receiver write pacing,
+  scanner, journal, and loopback transfers in
   `packages/engine/test/transfer.test.ts` through the fault proxy
   (`packages/engine/src/testing/fault-proxy.ts`):
   - full folder with nested dirs, Unicode, empty file, collision auto-rename,
@@ -24,6 +25,12 @@ pnpm build && pnpm typecheck && pnpm test && pnpm lint
     committed, no temp parts;
   - dropped connection (`dropAtByte`) → completed files stay, in-flight part
     removed, journal kept;
+  - dropped connection with reconnect (`dropFirstConnectionOnly`) at 62% →
+    sender resumes with the same session ID, completed files are skipped,
+    only the in-flight file restarts, final report says all verified;
+  - sleep inhibitor acquired and released on success and failure;
+  - file changed after scan → skipped and reported, batch continues;
+  - path longer than 260 characters transfers on Windows;
   - cancel (AbortSignal) → completed files stay, in-flight part removed,
     journal cleared;
   - declined offer → sender gets `TransferDeclinedError`, nothing written.

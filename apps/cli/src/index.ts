@@ -301,6 +301,12 @@ async function runSend(source: string | undefined, options: SendCliOptions): Pro
       onPair: pairPrompt(rl),
       plan,
       signal: controller.signal,
+      onReconnect: (info) => {
+        if (process.stderr.isTTY) process.stderr.write("\n");
+        console.error(
+          `Connection lost (${info.error}). Reconnecting in ${info.delayMs} ms (attempt ${info.attempt})...`,
+        );
+      },
       onProgress: (progress: SendProgress) => {
         writeProgressLine(progressLine("Sending", progress));
       },
@@ -309,6 +315,11 @@ async function runSend(source: string | undefined, options: SendCliOptions): Pro
     console.log(
       `Sent ${summary.filesSent} files (${formatBytes(summary.bytesSent)}) in ${formatDuration(summary.durationMs)} · all verified`,
     );
+    if (summary.resumedFiles > 0) {
+      console.log(
+        `Resumed: ${summary.resumedFiles} file(s) were already complete on the receiver.`,
+      );
+    }
     for (const skipped of summary.skipped) {
       console.log(`  skipped: ${skipped.path} (${skipped.reason})`);
     }
@@ -440,6 +451,9 @@ async function runReceive(options: ReceiveCliOptions): Promise<number> {
         console.log(
           `Received ${summary.filesVerified} files (${formatBytes(summary.bytesVerified)}) in ${formatDuration(summary.durationMs)} · all verified -> ${path.join(summary.destinationDir, summary.topLevelName)}`,
         );
+        if (summary.resumedFiles > 0) {
+          console.log(`Resumed: ${summary.resumedFiles} file(s) were already complete.`);
+        }
       } catch (err) {
         if (process.stderr.isTTY) process.stderr.write("\n");
         if (err instanceof EtherLinkError && err.code === "closed") break;

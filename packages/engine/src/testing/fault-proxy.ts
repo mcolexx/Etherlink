@@ -12,6 +12,8 @@ export interface FaultProxyOptions {
   corruptAtByte?: number;
   /** Destroy both sockets once the client->server stream passes this offset. */
   dropAtByte?: number;
+  /** When true, dropAtByte applies only to the first connection; later connections pass through. */
+  dropFirstConnectionOnly?: boolean;
   /** Stop forwarding in both directions once the client->server stream passes this offset. Keeps sockets open. */
   stallAtByte?: number;
 }
@@ -31,6 +33,7 @@ export interface FaultProxy {
 export function startFaultProxy(options: FaultProxyOptions): Promise<FaultProxy> {
   const stats: FaultProxyStats = { clientToServerBytes: 0, serverToClientBytes: 0 };
   const sockets = new Set<net.Socket>();
+  let droppedFirstConnection = false;
   const track = (socket: net.Socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
@@ -58,10 +61,15 @@ export function startFaultProxy(options: FaultProxyOptions): Promise<FaultProxy>
 
     client.on("data", (chunk: Buffer) => {
       if (stalled || dropped) return;
-      if (options.dropAtByte !== undefined && c2s + chunk.length >= options.dropAtByte) {
+      if (
+        options.dropAtByte !== undefined &&
+        !(options.dropFirstConnectionOnly && droppedFirstConnection) &&
+        c2s + chunk.length >= options.dropAtByte
+      ) {
         const allowed = Math.max(0, options.dropAtByte - c2s);
         if (allowed > 0) upstream.write(chunk.subarray(0, allowed));
         c2s += chunk.length;
+        if (options.dropFirstConnectionOnly) droppedFirstConnection = true;
         drop();
         return;
       }

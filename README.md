@@ -2,20 +2,20 @@
 
 Direct laptop-to-laptop file transfer over an Ethernet cable. Plug in a cable, open the app, drop a folder.
 
-This repository is being built phase by phase from the project brief. The engine and CLI discover peers over IPv6 link-local on a wired link and use TLS 1.3 with certificate pinning and first-connection pairing (protocol v4). Automatic discovery and transfer passed on two laptops 5/5 (2026-12-17). The GUI and the installer come in later phases.
+This repository is being built phase by phase from the project brief. The engine and CLI discover peers over IPv6 link-local on a wired link and use TLS 1.3 with certificate pinning and first-connection pairing (protocol v4). If the cable is pulled mid-transfer, the sender reconnects and resumes from the receiver's journal. Automatic discovery and transfer passed on two laptops 5/5 (2026-12-17). The GUI and the installer come in later phases.
 
 ## Status
 
-| Phase | What                                                       | Status                                                   |
-| ----- | ---------------------------------------------------------- | -------------------------------------------------------- |
-| 0     | Spikes (discovery, throughput)                             | Spike A passed on two laptops; Spike B pending           |
-| 1     | Foundation: protocol, path safety, engine interfaces, ADRs | Done                                                     |
-| 2     | Engine core on loopback + CLI + fault proxy + tests        | Done                                                     |
-| 3     | Real cable: discovery and transport                        | Done; two-laptop discovery and transfer passed 5/5       |
-| 4     | Trust: TLS 1.3, pairing, accept/decline, settings          | Implemented; TLS 1.3, session-bound pairing, protocol v4 |
-| 5     | Reliability and performance: reconnect, resume, pacing     | Next                                                     |
-| 6     | Desktop app (Electron + React)                             | Not started                                              |
-| 7     | Release engineering: installer, signing, updates, website  | Not started                                              |
+| Phase | What                                                       | Status                                                         |
+| ----- | ---------------------------------------------------------- | -------------------------------------------------------------- |
+| 0     | Spikes (discovery, throughput)                             | Spike A passed on two laptops; Spike B pending                 |
+| 1     | Foundation: protocol, path safety, engine interfaces, ADRs | Done                                                           |
+| 2     | Engine core on loopback + CLI + fault proxy + tests        | Done                                                           |
+| 3     | Real cable: discovery and transport                        | Done; two-laptop discovery and transfer passed 5/5             |
+| 4     | Trust: TLS 1.3, pairing, accept/decline, settings          | Implemented; TLS 1.3, session-bound pairing, protocol v4       |
+| 5     | Reliability and performance: reconnect, resume, pacing     | Done; loopback 62% drop resumes; two-laptop cable test pending |
+| 6     | Desktop app (Electron + React)                             | Not started                                                    |
+| 7     | Release engineering: installer, signing, updates, website  | Not started                                                    |
 
 ## Layout
 
@@ -58,6 +58,8 @@ node apps/cli/dist/index.js send ./some-folder --host 127.0.0.1 --port 47800 --d
 Useful flags: `--host`, `--port`, `--peer`, `--discover-ms`, `--dir`, `--auto-accept` (skip the offer prompt for paired devices; pairing still asks for the code), `--rename-invalid` (rename Windows-invalid names instead of skipping them), `--name` (device name saved in settings), `--data-dir` (identity, trusted devices, and settings folder). `receive` listens on all interfaces by default; `send` without `--host` discovers peers over UDP multicast `ff02::1` on port 47801 and connects over TCP 47800 using IPv6 link-local (`fe80::...%<interface-index>`).
 
 Transfers use TLS 1.3. Each device creates a self-signed certificate on first run; trusting it pins its SHA-256 fingerprint. Identity and settings live in the data folder: `%LOCALAPPDATA%\EtherLink` on Windows, `~/.etherlink` elsewhere. Unpaired devices cannot send files. No admin rights and no network setting changes are needed.
+
+If the connection drops after the receiver accepts, the sender retries for up to 2 minutes with the same session ID. Completed files stay in the receiver's journal and are skipped; only the in-flight file starts again. The sender reads ahead while sending, the receiver adds a short adaptive pause after slow disk writes, and Windows paths longer than 260 characters use the extended-length prefix. Names are normalized to Unicode NFC on the wire.
 
 ## Documentation
 

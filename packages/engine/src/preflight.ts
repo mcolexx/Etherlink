@@ -1,5 +1,5 @@
 import { candidateName } from "./collision.js";
-import { sanitizeRelativePath, validateRelativePath } from "./paths.js";
+import { normalizeRelativePath, sanitizeRelativePath, validateRelativePath } from "./paths.js";
 import type { ScanResult } from "./scanner.js";
 
 export type InvalidNamePolicy = "skip" | "rename";
@@ -54,7 +54,9 @@ export function buildPlan(
   let totalBytes = 0;
 
   for (const entry of scan.entries) {
-    let relativePath = entry.relativePath;
+    let relativePath = normalizeRelativePath(entry.relativePath);
+    let renameReason: string | null =
+      relativePath !== entry.relativePath ? "unicode-normalized" : null;
     const validation = validateRelativePath(relativePath);
     if (!validation.ok) {
       const reason = `invalid-name:${validation.reason ?? "invalid"}`;
@@ -72,9 +74,7 @@ export function buildPlan(
         });
         continue;
       }
-      if (relativePath !== entry.relativePath) {
-        renamed.push({ from: entry.relativePath, to: relativePath, reason });
-      }
+      renameReason = reason;
     }
 
     if (taken.has(caseKey(relativePath))) {
@@ -87,10 +87,13 @@ export function buildPlan(
         attempt++;
         candidate = `${dir}${candidateName(name, attempt)}`;
       }
-      renamed.push({ from: relativePath, to: candidate, reason: "duplicate" });
       relativePath = candidate;
+      renameReason = "duplicate";
     }
 
+    if (renameReason !== null && relativePath !== entry.relativePath) {
+      renamed.push({ from: entry.relativePath, to: relativePath, reason: renameReason });
+    }
     taken.add(caseKey(relativePath));
     files.push({
       index: files.length,
@@ -104,5 +107,5 @@ export function buildPlan(
     totalBytes += entry.size;
   }
 
-  return { rootName: scan.rootName, files, skipped, renamed, totalBytes };
+  return { rootName: normalizeRelativePath(scan.rootName), files, skipped, renamed, totalBytes };
 }

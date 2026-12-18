@@ -1,12 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fsPath } from "./paths.js";
 
 /** Free bytes available at (or above) the given path, using statfs. */
 export async function getFreeBytes(targetPath: string): Promise<number> {
   let current = path.resolve(targetPath);
   for (;;) {
     try {
-      const stats = await fs.statfs(current);
+      const stats = await fs.statfs(fsPath(current));
       return Number(stats.bavail) * Number(stats.bsize);
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;

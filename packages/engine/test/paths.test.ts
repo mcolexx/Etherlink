@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  diskPath,
   findDuplicatePaths,
+  fsPath,
   isReservedName,
   PathSafetyError,
   resolveSafePath,
@@ -206,5 +208,25 @@ describe("toExtendedPath", () => {
   });
   it("does not double-prefix", () => {
     expect(toExtendedPath("\\\\?\\C:\\x")).toBe("\\\\?\\C:\\x");
+  });
+});
+
+describe("diskPath and fsPath", () => {
+  const root = process.platform === "win32" ? "C:\\EtherLink\\Received" : "/tmp/etherlink-received";
+  const longRel = `Folder/${"a".repeat(100)}/${"b".repeat(100)}/${"c".repeat(100)}/file.txt`;
+
+  it("adds the extended prefix on Windows when the absolute path is long", () => {
+    const result = diskPath(root, longRel);
+    if (process.platform === "win32") expect(result.startsWith("\\\\?\\")).toBe(true);
+    else expect(result).toBe(resolveSafePath(root, longRel));
+  });
+
+  it("keeps short paths unchanged and leaves non-Windows paths alone", () => {
+    expect(fsPath(root)).toBe(root);
+    expect(diskPath(root, "Folder/short.txt")).toBe(resolveSafePath(root, "Folder/short.txt"));
+  });
+
+  it("still rejects unsafe paths", () => {
+    expect(() => diskPath(root, "../escape.txt")).toThrow(PathSafetyError);
   });
 });

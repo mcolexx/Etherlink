@@ -12,7 +12,17 @@ import {
   EtherLinkError,
   IdleTimeoutError,
   ProtocolViolationError,
+  TransferFailedError,
 } from "./errors.js";
+
+/** TLS record failures (bad MAC, tampering) must fail loudly, not retry. */
+function classifySocketError(err: Error): Error {
+  const code = (err as NodeJS.ErrnoException).code;
+  if (typeof code === "string" && code.startsWith("ERR_SSL")) {
+    return new TransferFailedError("tls_error", `TLS error: ${err.message}`);
+  }
+  return new ConnectionClosedError(`socket error: ${err.message}`);
+}
 
 export type ChannelEvent =
   { kind: "control"; message: ControlMessage } | { kind: "data"; chunk: Buffer };
@@ -53,7 +63,7 @@ export class FrameChannel {
 
     socket.on("data", (chunk: Buffer) => this.onData(chunk));
     socket.on("error", (err: Error) => {
-      this.fail(new ConnectionClosedError(`socket error: ${err.message}`));
+      this.fail(classifySocketError(err));
     });
     socket.on("close", () => {
       this.fail(new ConnectionClosedError("connection closed"));
@@ -171,7 +181,9 @@ export class FrameChannel {
         if (settled) return;
         settled = true;
         cleanup();
-        reject(this.failure ?? new ConnectionClosedError(`write failed: ${err.message}`));
+        const error = this.failure ?? classifySocketError(err);
+        if (!this.failure) this.fail(error);
+        reject(error);
       };
       const onClose = () => {
         if (settled) return;

@@ -8,6 +8,7 @@ import {
   type DeviceIdentity,
   EtherLinkError,
   FileTrustStore,
+  fsPath,
   generateDeviceIdentity,
   type OfferInfo,
   type PairingInfo,
@@ -15,6 +16,7 @@ import {
   Receiver,
   type ReceiverOptions,
   type ReceiveSummary,
+  type ReconnectInfo,
   type SendProgress,
   scanPath,
   sendTransfer,
@@ -237,6 +239,7 @@ describe("loopback transfer", () => {
       onPair: () => true,
       plan,
       idleTimeoutMs: 10_000,
+      reconnectTimeoutMs: 0,
     }).then(
       () => null,
       (error: unknown) => error,
@@ -285,6 +288,7 @@ describe("loopback transfer", () => {
       onPair: () => true,
       plan,
       idleTimeoutMs: 10_000,
+      reconnectTimeoutMs: 0,
     }).then(
       () => null,
       (error: unknown) => error,
@@ -874,5 +878,246 @@ describe("loopback transfer", () => {
       expect(senderPrompts).toBe(1);
       expect(receiverPrompts).toBe(1);
     }
+  });
+
+  it("reconnects after a dropped connection and resumes only the in-flight file", {
+    timeout: 60_000,
+  }, async () => {
+    const base = await makeTemp("etherlink-reconnect-");
+    const src = path.join(base, "BigFolder");
+    const dest = path.join(base, "dest");
+    const firstData = randomBytes(5 * 1024 * 1024);
+    const secondData = randomBytes(10 * 1024 * 1024);
+    const thirdData = randomBytes(1024 * 1024);
+    await put(src, "1-first.bin", firstData);
+    await put(src, "2-second.bin", secondData);
+    await put(src, "3-third.bin", thirdData);
+    const plan = await planFor(src);
+
+    let offerPrompts = 0;
+    const { receiver, port } = await startReceiver(dest, {
+      onOffer: () => {
+        offerPrompts++;
+        return "accept";
+      },
+    });
+    const outcomes: Array<{ ok: true; value: ReceiveSummary } | { ok: false; error: unknown }> = [];
+    const collect = (async () => {
+      for (let i = 0; i < 2; i++) {
+        try {
+          outcomes.push({ ok: true, value: await receiver.nextSession() });
+        } catch (error) {
+          outcomes.push({ ok: false, error });
+        }
+      }
+    })();
+
+    // Drop at 62% of the total, after the first file is committed and mid-second.
+    const proxy = await startProxy({
+      targetHost: "127.0.0.1",
+      targetPort: port,
+      dropAtByte: Math.floor(plan.totalBytes * 0.62),
+      dropFirstConnectionOnly: true,
+    });
+    const sender = await makeSenderState(base);
+    const reconnects: ReconnectInfo[] = [];
+    const summary = await sendTransfer({
+      host: proxy.host,
+      port: proxy.port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+      reconnectInitialDelayMs: 50,
+      reconnectMaxDelayMs: 200,
+      reconnectTimeoutMs: 10_000,
+      onReconnect: (info) => reconnects.push(info),
+    });
+    await collect;
+
+    expect(reconnects.length).toBeGreaterThanOrEqual(1);
+    expect(offerPrompts).toBe(1);
+    expect(outcomes[0]?.ok).toBe(false);
+    const received = outcomes[1];
+    expect(received?.ok).toBe(true);
+    if (received?.ok !== true) throw received?.error ?? new Error("missing session outcome");
+    expect(received.value.filesVerified).toBe(3);
+    expect(received.value.resumedFiles).toBe(1);
+    expect(received.value.bytesVerified).toBe(plan.totalBytes);
+    expect(summary.filesSent).toBe(3);
+    expect(summary.filesSkipped).toBe(0);
+    expect(summary.resumedFiles).toBe(1);
+    expect(summary.reconnects).toBeGreaterThanOrEqual(1);
+
+    const folder = path.join(dest, "BigFolder");
+    expect(await fs.readdir(folder)).toEqual(["1-first.bin", "2-second.bin", "3-third.bin"]);
+    expect(sha256(await fs.readFile(path.join(folder, "1-first.bin")))).toBe(sha256(firstData));
+    expect(sha256(await fs.readFile(path.join(folder, "2-second.bin")))).toBe(sha256(secondData));
+    expect(sha256(await fs.readFile(path.join(folder, "3-third.bin")))).toBe(sha256(thirdData));
+    const files = await walkFiles(dest);
+    expect(files.some((f) => f.endsWith(".etherlink-part"))).toBe(false);
+    expect(files.some((f) => path.basename(f).startsWith(".etherlink-journal-"))).toBe(false);
+  });
+
+  it("holds the sleep inhibitor for the transfer and releases it at the end", {
+    timeout: 30_000,
+  }, async () => {
+    const base = await makeTemp("etherlink-sleep-");
+    const src = path.join(base, "Sleep");
+    const dest = path.join(base, "dest");
+    await put(src, "a.txt", randomBytes(2048));
+    const plan = await planFor(src);
+    const senderEvents: string[] = [];
+    const receiverEvents: string[] = [];
+    const senderInhibitor = {
+      inhibit: () => {
+        senderEvents.push("acquire");
+        return () => senderEvents.push("release");
+      },
+    };
+    const receiverInhibitor = {
+      inhibit: () => {
+        receiverEvents.push("acquire");
+        return () => receiverEvents.push("release");
+      },
+    };
+
+    const { receiver, port } = await startReceiver(dest, {
+      autoAccept: true,
+      sleepInhibitor: receiverInhibitor,
+    });
+    const session = receiver.nextSession();
+    const sender = await makeSenderState(base);
+    await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+      sleepInhibitor: senderInhibitor,
+    });
+    await session;
+
+    expect(senderEvents).toEqual(["acquire", "release"]);
+    expect(receiverEvents).toEqual(["acquire", "release"]);
+  });
+
+  it("releases the sleep inhibitor when the transfer fails", { timeout: 30_000 }, async () => {
+    const base = await makeTemp("etherlink-sleep-fail-");
+    const src = path.join(base, "SleepFail");
+    const dest = path.join(base, "dest");
+    await put(src, "a.txt", randomBytes(1024));
+    const plan = await planFor(src);
+    const senderEvents: string[] = [];
+    const receiverEvents: string[] = [];
+
+    const { receiver, port } = await startReceiver(dest, {
+      onOffer: () => false,
+      sleepInhibitor: {
+        inhibit: () => {
+          receiverEvents.push("acquire");
+          return () => receiverEvents.push("release");
+        },
+      },
+    });
+    const session = receiver.nextSession().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    const sender = await makeSenderState(base);
+    const sendError = await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+      sleepInhibitor: {
+        inhibit: () => {
+          senderEvents.push("acquire");
+          return () => senderEvents.push("release");
+        },
+      },
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await session;
+
+    expect(sendError).toBeInstanceOf(TransferDeclinedError);
+    expect(senderEvents).toEqual(["acquire", "release"]);
+    expect(receiverEvents).toEqual(["acquire", "release"]);
+  });
+
+  it("skips a file that changed after the scan and keeps sending the rest", {
+    timeout: 30_000,
+  }, async () => {
+    const base = await makeTemp("etherlink-changed-");
+    const src = path.join(base, "Changed");
+    const dest = path.join(base, "dest");
+    await put(src, "a.txt", "stable a");
+    const changedPath = await put(src, "b.txt", "short");
+    await put(src, "c.txt", "stable c");
+    const plan = await planFor(src);
+    await fs.writeFile(changedPath, "changed and now much longer content");
+
+    const { receiver, port } = await startReceiver(dest, { autoAccept: true });
+    const session = receiver.nextSession();
+    const sender = await makeSenderState(base);
+    const summary = await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+    });
+    const received = await session;
+
+    expect(summary.filesSent).toBe(2);
+    expect(summary.filesSkipped).toBe(1);
+    expect(summary.skipped).toEqual([{ path: "Changed/b.txt", reason: "changed_since_scan" }]);
+    expect(received.filesVerified).toBe(2);
+    expect(received.skippedFiles).toBe(1);
+    expect(await walkFiles(dest)).toEqual(["Changed/a.txt", "Changed/c.txt"]);
+  });
+
+  it("transfers a file with a path longer than 260 characters", {
+    timeout: 30_000,
+  }, async () => {
+    const base = await makeTemp("etherlink-longpath-");
+    const src = path.join(base, "Long");
+    const dest = path.join(base, "dest");
+    const segments = Array.from({ length: 5 }, (_, i) => `${i}-${"a".repeat(50)}`);
+    const srcDir = path.join(src, ...segments);
+    await fs.mkdir(fsPath(srcDir), { recursive: true });
+    await fs.writeFile(fsPath(path.join(srcDir, "deep.txt")), "deep content");
+    const plan = await planFor(src);
+    expect(plan.files).toHaveLength(1);
+    expect(plan.files[0]!.relativePath.length).toBeGreaterThan(260);
+
+    const { receiver, port } = await startReceiver(dest, { autoAccept: true });
+    const session = receiver.nextSession();
+    const sender = await makeSenderState(base);
+    const summary = await sendTransfer({
+      host: "127.0.0.1",
+      port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+    });
+    const received = await session;
+
+    expect(summary.filesSent).toBe(1);
+    expect(received.filesVerified).toBe(1);
+    const receivedPath = fsPath(path.join(dest, ...plan.files[0]!.relativePath.split("/")));
+    expect(await fs.readFile(receivedPath, "utf8")).toBe("deep content");
   });
 });

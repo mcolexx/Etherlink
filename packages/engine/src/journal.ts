@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fsPath } from "./paths.js";
 
 /** Receiver-side resume journal: verified files of one session. */
 export interface JournalEntry {
@@ -50,7 +51,7 @@ export class JournalStore {
 
   load(): JournalData | null {
     try {
-      const raw = fs.readFileSync(this.filePath, "utf8");
+      const raw = fs.readFileSync(fsPath(this.filePath), "utf8");
       const data = JSON.parse(raw) as Partial<JournalData> | null;
       if (data?.version !== 1 || typeof data.sessionId !== "string") return null;
       if (!Array.isArray(data.entries)) return null;
@@ -65,7 +66,8 @@ export class JournalStore {
   }
 
   save(data: JournalData): void {
-    const temp = `${this.filePath}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
+    const target = fsPath(this.filePath);
+    const temp = `${target}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
     const fd = fs.openSync(temp, "w");
     try {
       fs.writeSync(fd, JSON.stringify(data));
@@ -73,7 +75,7 @@ export class JournalStore {
     } finally {
       fs.closeSync(fd);
     }
-    fs.renameSync(temp, this.filePath);
+    fs.renameSync(temp, target);
   }
 
   record(sessionId: string, entry: JournalEntry): void {
@@ -89,7 +91,7 @@ export class JournalStore {
 
   clear(): void {
     try {
-      fs.unlinkSync(this.filePath);
+      fs.unlinkSync(fsPath(this.filePath));
     } catch {
       // already gone
     }

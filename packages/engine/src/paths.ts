@@ -170,9 +170,15 @@ export function toExtendedPath(absPath: string): string {
   return `\\\\?\\${win}`;
 }
 
+/** Add the Windows extended-length prefix when an absolute path is long enough to need it. */
+export function fsPath(absPath: string): string {
+  if (absPath.startsWith("\\\\?\\")) return absPath;
+  if (process.platform !== "win32") return absPath;
+  if (absPath.length < 260) return absPath;
+  return toExtendedPath(absPath);
+}
+
 /** Join a relative wire path onto a root, on disk, using the extended form on Windows when long. */
 export function diskPath(rootAbs: string, relativePath: string): string {
-  const target = resolveSafePath(rootAbs, relativePath);
-  if (process.platform === "win32" && target.length >= 260) return toExtendedPath(target);
-  return target;
+  return fsPath(resolveSafePath(rootAbs, relativePath));
 }

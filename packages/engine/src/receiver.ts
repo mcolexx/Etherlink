@@ -2,6 +2,7 @@ import { createHash, type Hash } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
 import {
   createServer as createTlsServer,
   type TLSSocket,
@@ -20,10 +21,12 @@ import {
   TransferFailedError,
 } from "./errors.js";
 import { type DeviceIdentity, peerCertificateFingerprint } from "./identity.js";
+import type { SleepInhibitor } from "./interfaces.js";
 import { type JournalEntry, JournalStore } from "./journal.js";
 import { getFreeBytes } from "./node-env.js";
+import { WritePacer } from "./pacing.js";
 import { type PairingInfo, runPairingHandshake } from "./pairing.js";
-import { findDuplicatePaths, resolveSafePath, validateRelativePath } from "./paths.js";
+import { diskPath, findDuplicatePaths, fsPath, validateRelativePath } from "./paths.js";
 import { SpeedMeter } from "./speed.js";
 import type { TrustStore } from "./trust-store.js";
 
@@ -82,6 +85,10 @@ export interface ReceiverOptions {
   /** Ask the user. Overrides autoAccept when given. */
   onOffer?: (offer: OfferInfo) => OfferDecision | boolean | Promise<OfferDecision | boolean>;
   onProgress?: (progress: ReceiveProgress) => void;
+  /** Prevent system sleep for the duration of an incoming session. */
+  sleepInhibitor?: SleepInhibitor;
+  /** Adaptive receiver write pacing settings, or false to disable. */
+  writePacing?: { targetWriteMs?: number; maxDelayMs?: number } | false;
   idleTimeoutMs?: number;
   handshakeTimeoutMs?: number;
   offerTimeoutMs?: number;
@@ -129,7 +136,7 @@ function validateManifest(
 }
 
 async function ensureInsideRoot(receiveDir: string, dir: string): Promise<void> {
-  const realRoot = await fs.realpath(receiveDir);
+  const realRoot = await fs.realpath(fsPath(receiveDir));
   const realDir = await fs.realpath(dir);
   const rel = path.relative(realRoot, realDir);
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
@@ -138,7 +145,7 @@ async function ensureInsideRoot(receiveDir: string, dir: string): Promise<void> 
 }
 
 async function openTempFile(receiveDir: string, entry: ManifestEntry): Promise<CurrentFileState> {
-  const finalAbs = resolveSafePath(receiveDir, entry.path);
+  const finalAbs = diskPath(receiveDir, entry.path);
   const dir = path.dirname(finalAbs);
   await fs.mkdir(dir, { recursive: true });
   await ensureInsideRoot(receiveDir, dir);
@@ -179,10 +186,11 @@ async function commitFile(
   sessionId: string,
   journal: JournalStore,
 ): Promise<JournalEntry> {
-  const finalAbs = resolveSafePath(receiveDir, file.entry.path);
+  const finalAbs = diskPath(receiveDir, file.entry.path);
   const dir = path.dirname(finalAbs);
   const base = path.basename(finalAbs);
   let target = "";
+  let chosenName = "";
   let committed = false;
 
   for (let attempt = 0; attempt < 8 && !committed; attempt++) {
@@ -190,6 +198,7 @@ async function commitFile(
     const taken = new Set(names.map((name) => name.toLowerCase()));
     const available = pickAvailableName(base, (candidate) => taken.has(candidate.toLowerCase()));
     target = path.join(dir, available);
+    chosenName = available;
     try {
       await fs.link(file.tempPath, target);
       await fs.unlink(file.tempPath);
@@ -217,11 +226,11 @@ async function commitFile(
     // timestamp preservation is best effort
   }
 
-  const relativePath = path.relative(path.resolve(receiveDir), target).split(path.sep).join("/");
+  const relativeDir = path.posix.dirname(file.entry.path);
   const entry: JournalEntry = {
     index: file.entry.index,
     originalPath: file.entry.path,
-    finalPath: relativePath,
+    finalPath: relativeDir === "." ? chosenName : `${relativeDir}/${chosenName}`,
     sha256,
     size: file.entry.size,
   };
@@ -240,6 +249,13 @@ export class Receiver {
   private boundPort = 0;
   private busy = false;
   private activeSocket: TLSSocket | null = null;
+  private resumableSession: {
+    sessionId: string;
+    peerFingerprint: string;
+    topLevelName: string;
+    fileCount: number;
+    totalBytes: number;
+  } | null = null;
   private readonly results: SessionOutcome[] = [];
   private readonly waiters: Array<{
     resolve: (summary: ReceiveSummary) => void;
@@ -352,11 +368,14 @@ export class Receiver {
     this.activeSocket = socket;
     const startedAt = Date.now();
     const meter = new SpeedMeter();
+    const pacer = opts.writePacing === false ? null : new WritePacer(opts.writePacing ?? {});
+    let releaseSleep: (() => void) | null = null;
     let sessionId = "";
     let currentFile: CurrentFileState | null = null;
     let journal: JournalStore | null = null;
 
     try {
+      releaseSleep = opts.sleepInhibitor?.inhibit("EtherLink incoming transfer") ?? null;
       const protocol = socket.getProtocol();
       if (protocol !== "TLSv1.3") {
         throw new EtherLinkError(
@@ -453,7 +472,24 @@ export class Receiver {
         destinationDir: opts.receiveDir,
         freeBytes,
       };
-      let accepted = Boolean(opts.autoAccept) || trustedDevice.autoAccept;
+      // A reconnect from the same peer with the same session continues a
+      // session the user already accepted; no second offer prompt.
+      const resumeKey = {
+        sessionId,
+        peerFingerprint,
+        topLevelName: offer.topLevelName,
+        fileCount: offer.fileCount,
+        totalBytes: offer.totalBytes,
+      };
+      const resumable = this.resumableSession;
+      const isResumedSession =
+        resumable !== null &&
+        resumable.sessionId === resumeKey.sessionId &&
+        resumable.peerFingerprint === resumeKey.peerFingerprint &&
+        resumable.topLevelName === resumeKey.topLevelName &&
+        resumable.fileCount === resumeKey.fileCount &&
+        resumable.totalBytes === resumeKey.totalBytes;
+      let accepted = isResumedSession || Boolean(opts.autoAccept) || trustedDevice.autoAccept;
       if (!accepted && opts.onOffer) {
         const decision = await opts.onOffer(info);
         if (decision === "always_accept") {
@@ -468,8 +504,9 @@ export class Receiver {
         throw new TransferDeclinedError("declined_by_user");
       }
 
-      await fs.mkdir(opts.receiveDir, { recursive: true });
+      await fs.mkdir(fsPath(opts.receiveDir), { recursive: true });
       await channel.sendControl({ type: "accept", sessionId, freeBytes });
+      this.resumableSession = resumeKey;
 
       journal = JournalStore.forSession(opts.receiveDir, sessionId);
       const loaded = journal.load();
@@ -536,7 +573,9 @@ export class Receiver {
             currentFile = null;
             throw new ProtocolViolationError("file data exceeds the declared size");
           }
+          const writeStarted = performance.now();
           await currentFile.handle.write(chunk);
+          if (pacer) await pacer.afterWrite(performance.now() - writeStarted);
           currentFile.hash.update(chunk);
           currentFile.bytesWritten += chunk.length;
           bytesInFlight += chunk.length;
@@ -677,6 +716,7 @@ export class Receiver {
 
       emitProgress(true);
       journal.clear();
+      if (this.resumableSession?.sessionId === sessionId) this.resumableSession = null;
       return {
         sessionId,
         topLevelName: offer.topLevelName,
@@ -694,10 +734,23 @@ export class Receiver {
         await discardCurrentFile(currentFile);
         currentFile = null;
       }
+      const code = err instanceof EtherLinkError ? err.code : "unknown";
+      if (
+        this.resumableSession?.sessionId === sessionId &&
+        code !== "connection_closed" &&
+        code !== "idle_timeout"
+      ) {
+        this.resumableSession = null;
+      }
       throw err;
     } finally {
       this.activeSocket = null;
       channel.close();
+      try {
+        releaseSleep?.();
+      } catch {
+        // best effort
+      }
     }
   }
 }
