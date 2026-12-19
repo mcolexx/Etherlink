@@ -23,6 +23,7 @@ export interface TrustStore {
   readonly deviceName: string | null;
   findTrusted(fingerprint: string): TrustedDeviceRecord | null;
   findByDeviceId(deviceId: string): TrustedDeviceRecord | null;
+  listTrusted(): TrustedDeviceRecord[];
   trustDevice(input: TrustDeviceInput): Promise<TrustedDeviceRecord>;
   setAutoAccept(deviceId: string, autoAccept: boolean): Promise<void>;
   setDeviceName(deviceName: string | null): Promise<void>;
@@ -153,6 +154,12 @@ export class FileTrustStore implements TrustStore {
   findByDeviceId(deviceId: string): TrustedDeviceRecord | null {
     const record = this.devices.get(deviceId);
     return record ? { ...record } : null;
+  }
+
+  listTrusted(): TrustedDeviceRecord[] {
+    return [...this.devices.values()]
+      .map((record) => ({ ...record }))
+      .sort((a, b) => b.pairedAt - a.pairedAt);
   }
 
   async trustDevice(input: TrustDeviceInput): Promise<TrustedDeviceRecord> {

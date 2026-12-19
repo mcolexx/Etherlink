@@ -963,6 +963,61 @@ describe("loopback transfer", () => {
     expect(files.some((f) => path.basename(f).startsWith(".etherlink-journal-"))).toBe(false);
   });
 
+  it("lets the receiver cancel an active transfer and keeps completed files", {
+    timeout: 30_000,
+  }, async () => {
+    const base = await makeTemp("etherlink-recv-cancel-");
+    const src = path.join(base, "RecvCancel");
+    const dest = path.join(base, "dest");
+    await put(src, "a.txt", "keep me");
+    await put(src, "b.bin", randomBytes(16 * 1024 * 1024));
+    const plan = await planFor(src);
+
+    let receiverRef: Receiver | null = null;
+    let cancelRequested = false;
+    const activeReceiver = await startReceiver(dest, {
+      autoAccept: true,
+      onProgress: (progress) => {
+        if (
+          !cancelRequested &&
+          progress.filesDone === 1 &&
+          progress.currentFile?.endsWith("b.bin")
+        ) {
+          cancelRequested = true;
+          void receiverRef?.cancelActive();
+        }
+      },
+    });
+    receiverRef = activeReceiver.receiver;
+    const sessionOutcome = activeReceiver.receiver.nextSession().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    const sender = await makeSenderState(base);
+    const sendError = await sendTransfer({
+      host: "127.0.0.1",
+      port: activeReceiver.port,
+      identity: sender.identity,
+      trustStore: sender.trustStore,
+      deviceName: "TEST-SEND",
+      onPair: () => true,
+      plan,
+      reconnectTimeoutMs: 0,
+      idleTimeoutMs: 10_000,
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    const receiveError = await sessionOutcome;
+
+    expect(cancelRequested).toBe(true);
+    expect(sendError).toBeInstanceOf(TransferCancelledError);
+    expect(receiveError).toBeInstanceOf(TransferCancelledError);
+    expect((sendError as EtherLinkError).code).toBe("cancelled");
+    expect((receiveError as EtherLinkError).code).toBe("cancelled");
+    expect(await walkFiles(dest)).toEqual(["RecvCancel/a.txt"]);
+  });
+
   it("holds the sleep inhibitor for the transfer and releases it at the end", {
     timeout: 30_000,
   }, async () => {

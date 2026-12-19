@@ -252,6 +252,10 @@ export class Receiver {
   private boundPort = 0;
   private busy = false;
   private activeSocket: TLSSocket | null = null;
+  private activeChannel: FrameChannel | null = null;
+  private activeSessionId = "";
+  private activeCancelRequested = false;
+  private activeCancelTask: Promise<void> | null = null;
   private resumableSession: {
     sessionId: string;
     peerFingerprint: string;
@@ -303,6 +307,48 @@ export class Receiver {
     this.boundHost = address.address;
     this.boundPort = address.port;
     return { host: this.boundHost, port: this.boundPort };
+  }
+
+  /**
+   * Ask the current session to stop from the receiver side. Sends CANCEL to the
+   * sender, closes the connection, and clears the journal so a later sender
+   * retry does not resume a session the user cancelled. Returns false when no
+   * session is active.
+   */
+  hasActiveSession(): boolean {
+    return this.activeChannel !== null && this.activeSessionId !== "";
+  }
+
+  async cancelActive(): Promise<boolean> {
+    const channel = this.activeChannel;
+    const sessionId = this.activeSessionId;
+    if (!channel || !sessionId) {
+      if (this.resumableSession) {
+        this.resumableSession = null;
+        return true;
+      }
+      return false;
+    }
+    this.activeCancelRequested = true;
+    this.resumableSession = null;
+    const sent = channel
+      .sendControl({ type: "cancel", sessionId, reason: "cancelled_by_user" })
+      .catch(() => {});
+    // Give the sender time to read CANCEL and close its side before this
+    // socket is ended, so the cancel frame is not lost to a fast close.
+    this.activeCancelTask = new Promise<void>((resolve) => {
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, 750);
+      timer.unref();
+      void sent.then(() => channel.whenClosed().then(finish, finish), finish);
+    });
+    return true;
   }
 
   /** Resolves with the result of the next session. Rejects if that session failed. */
@@ -370,6 +416,9 @@ export class Receiver {
     const handshake = opts.handshakeTimeoutMs ?? 10_000;
     const channel = new FrameChannel(socket, { heartbeatIntervalMs: 2_000 });
     this.activeSocket = socket;
+    this.activeChannel = channel;
+    this.activeSessionId = "";
+    this.activeCancelRequested = false;
     const startedAt = Date.now();
     const meter = new SpeedMeter();
     const pacer = opts.writePacing === false ? null : new WritePacer(opts.writePacing ?? {});
@@ -451,6 +500,7 @@ export class Receiver {
 
       const offer = await readExpectedControl(channel, "offer", handshake);
       sessionId = offer.sessionId;
+      this.activeSessionId = sessionId;
       const manifest: ManifestEntry[] = [];
       for (;;) {
         const chunk = await readExpectedControl(channel, "manifest_chunk", idle);
@@ -582,7 +632,13 @@ export class Receiver {
       };
 
       while (finishedFiles < totalFiles) {
+        if (this.activeCancelRequested) {
+          throw new TransferCancelledError("cancelled_by_user");
+        }
         const event = await channel.nextEvent(idle);
+        if (this.activeCancelRequested) {
+          throw new TransferCancelledError("cancelled_by_user");
+        }
         if (event.kind === "data") {
           if (!currentFile) throw new ProtocolViolationError("data frame without an active file");
           const chunk = event.chunk;
@@ -752,7 +808,13 @@ export class Receiver {
         await discardCurrentFile(currentFile);
         currentFile = null;
       }
-      const code = err instanceof EtherLinkError ? err.code : "unknown";
+      let code = err instanceof EtherLinkError ? err.code : "unknown";
+      let cancelledByReceiver = false;
+      if (this.activeCancelRequested) {
+        journal?.clear();
+        code = "cancelled";
+        cancelledByReceiver = true;
+      }
       if (code === "tls_error" && peerFingerprintFailed) {
         this.integrityFailure = { peerFingerprint: peerFingerprintFailed, at: Date.now() };
       }
@@ -763,9 +825,18 @@ export class Receiver {
       ) {
         this.resumableSession = null;
       }
+      if (cancelledByReceiver) throw new TransferCancelledError("cancelled_by_user");
       throw err;
     } finally {
       this.activeSocket = null;
+      const cancelTask = this.activeCancelTask;
+      if (this.activeChannel === channel) {
+        this.activeChannel = null;
+        this.activeSessionId = "";
+        this.activeCancelRequested = false;
+        this.activeCancelTask = null;
+      }
+      if (cancelTask) await cancelTask.catch(() => {});
       channel.close();
       try {
         releaseSleep?.();

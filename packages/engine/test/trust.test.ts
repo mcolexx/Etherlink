@@ -115,6 +115,7 @@ describe("FileTrustStore", () => {
     expect(store.deviceName).toBeNull();
     expect(store.findTrusted(fp1)).toBeNull();
     expect(store.findByDeviceId("dev-1")).toBeNull();
+    expect(store.listTrusted()).toEqual([]);
 
     await store.setDeviceName("  My Laptop  ");
     const trusted = await store.trustDevice({
@@ -124,6 +125,7 @@ describe("FileTrustStore", () => {
     });
     expect(trusted.autoAccept).toBe(false);
     expect(trusted.fingerprint).toBe(fp1);
+    expect(store.listTrusted()).toEqual([trusted]);
     await store.setAutoAccept("dev-1", true);
 
     const reopened = await FileTrustStore.open(dir);
@@ -134,6 +136,8 @@ describe("FileTrustStore", () => {
       autoAccept: true,
     });
     expect(reopened.findByDeviceId("dev-1")?.autoAccept).toBe(true);
+    expect(reopened.listTrusted()).toHaveLength(1);
+    expect(reopened.listTrusted()[0]?.autoAccept).toBe(true);
 
     // Re-pairing the same certificate keeps the auto-accept setting.
     const same = await reopened.trustDevice({
@@ -152,6 +156,8 @@ describe("FileTrustStore", () => {
     expect(changed.autoAccept).toBe(false);
     expect(reopened.findTrusted(fp1)).toBeNull();
     expect(reopened.findTrusted(fp2)?.fingerprint).toBe(fp2);
+    expect(reopened.listTrusted()).toHaveLength(1);
+    expect(reopened.listTrusted()[0]?.fingerprint).toBe(fp2);
   });
 
   it("rejects unknown devices, invalid names, and corrupt settings files", async () => {
