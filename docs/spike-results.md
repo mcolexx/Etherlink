@@ -1,8 +1,13 @@
 # Phase 0 spike results
 
-Status: **Spike A discovery acceptance met on two laptops (2026-12-17). Spike B
-throughput results are pending.** Local one-laptop evidence was collected during
-Phase 3 on 2026-12-16; the two-laptop retest is recorded below.
+Status: **Spike A discovery acceptance met on two laptops (2026-12-17). Phase 4
+pairing and trusted reconnection passed on two laptops (2026-12-19). Phase 5
+cable-pull recovery passed on a 61.6 GB dataset; the planned 80 GB target and
+Spike B throughput measurements remain pending.** The receiver's
+`ipconfig /all` snapshots from the 2026-12-19 run were taken in different
+network states and need a controlled repeat to verify byte-for-byte equality.
+Local one-laptop evidence was collected during Phase 3 on 2026-12-16; the
+two-laptop retests are recorded below.
 
 Run each spike between two Windows 10/11 laptops joined by one Ethernet cable.
 Write raw evidence (numbers, commands, outputs) below. Nothing in `scripts/` is
@@ -169,6 +174,59 @@ user's report. Sender: Adolla. Receiver: ROGNOVA, running
 
 Result: Spike A acceptance items are met. Phase 3 is accepted; Phase 4 starts in
 a separate session.
+
+## Two-laptop Phase 4 and Phase 5 retest (2026-12-19)
+
+Tested commit: `7dc571c44918a32f0d0a8dd7d3888d1e05806005` on both laptops,
+per the user's report. Sender: Adolla (`C:\product\EtherLink`). Receiver:
+ROGNOVA (`M:\test\Etherlink`).
+
+### Phase 4 — pairing and trusted reconnection
+
+- First connection displayed the matching six-digit code `644048` on both
+  laptops. The peer was ROGNOVA
+  (`5801014b-2831-4711-b74a-3b2861f3d58b`) at
+  `fe80::f694:97cd:1b1d:e09c%4:47800`.
+- The initial `hello.txt` payload (20 B) transferred and verified.
+- A follow-up transfer using the same per-laptop data directories completed
+  without asking users to pair again. This confirms trust persistence for the
+  tested devices.
+
+Result: the two-laptop Phase 4 pairing and trusted-reconnection flow passed.
+
+### Phase 5 — cable-pull recovery
+
+- Source: `D:\EA Sports FC 27`; 451 files, reported as 61.6 GB.
+- The Ethernet cable was unplugged at approximately 62–63% progress and
+  reconnected promptly. Both CLI processes remained running; the receiver was
+  not restarted.
+- The sender logged `Connection lost`, retried (attempts 5–12), reconnected
+  within the retry window, and resumed at 63% (`186/451` files, reported
+  speed 110 MB/s).
+- Final sender output reported `Sending 100% · 451/451 files`, `Sent 450 files
+  (61.6 GB) in 13 min 15 s · all verified`, and `Resumed: 187 file(s) were
+  already on the receiver.`
+
+Result: cable-pull recovery and final verification passed on the reported
+61.6 GB dataset. This run was smaller than the planned 80 GB acceptance size.
+The reported counters (451/451 progress, 450 sent, 187 resumed) are recorded
+as provided; the update did not include a skip count to reconcile them.
+
+### Network snapshots and remaining evidence
+
+- Sender: `fc.exe /b sender-before.txt sender-after.txt` reported
+  `FC: no differences encountered`.
+- Receiver: `fc.exe /b` reported differences. The before snapshot was captured
+  with Ethernet disconnected and an older Wi-Fi DHCP lease; the after snapshot
+  was captured with Ethernet connected and a renewed Wi-Fi lease. The user
+  reports `Compare-Object` found no leftover static IP or altered adapter
+  settings. Because the adapter and lease states differed, these files do not
+  prove byte-for-byte equality or conclusively establish an unchanged network
+  configuration. Repeat the receiver snapshots with the cable and Wi-Fi in the
+  same state before and after.
+- Admin-prompt status was not included in the test report.
+- Both laptops reportedly used the same commit; no raw terminal logs or
+  receiver snapshot files were added to the repository in this update.
 
 ## Spike A — zero-config discovery
 

@@ -93,11 +93,14 @@ six-digit code bound to TLS exporter keying material.
   `pnpm test` (160 tests), and `pnpm lint` passed before local runtime
   smoke-test data folders were created.
 - The earlier CLI loopback and link-local smoke tests used protocol v3. A
-  two-laptop v4 smoke on 2026-12-17 showed receiver code `661967` and a
-  verified 24 B transfer. The sender's matching code was not provided; a
-  second connection without a pairing prompt and before/after network
-  snapshots have not been confirmed. The full two-laptop trust retest remains
-  incomplete.
-- Automated tests used no admin rights and made no network-setting changes;
-  their temporary files were removed. The two-laptop smoke's no-admin status
-  and network snapshots remain unconfirmed.
+  two-laptop v4 retest on 2026-12-19 reportedly showed matching code `644048`,
+  verified a 20 B transfer, and completed a second connection without pairing
+  prompts using the same per-device data directories.
+- The sender's before/after `ipconfig /all` files were byte-for-byte identical.
+  The receiver's files differed because the before capture had Ethernet
+  disconnected and an older Wi-Fi lease, while the after capture had Ethernet
+  connected and a renewed lease. The user reports no leftover static IP or
+  altered adapter settings, but the differing snapshots do not establish
+  byte-for-byte equality. Repeat with the receiver's link state held constant.
+- Admin-prompt status for the two-laptop retest was not reported. Automated
+  tests used no admin rights and made no network-setting changes.

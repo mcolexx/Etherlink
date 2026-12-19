@@ -108,14 +108,20 @@ files are verified.
   read-ahead ordering, receiver write pacing delays, and long-path helpers.
 - Workspace checks: `pnpm build`, `pnpm typecheck`, and `pnpm test`
   (174 tests) pass. Biome check passes on project source and documentation.
-  In the current workspace, full `pnpm lint` also scans the untracked
-  `EtherLinkPhase4Data\identity.json` and `settings.json` runtime files and
-  reports formatting errors there; these local identity/settings files are
-  not product source and must not be committed.
+  In the current workspace, full `pnpm lint` also scans untracked Phase 4
+  smoke-test runtime files (`identity.json` and `settings.json`) and reports
+  formatting errors there; these local identity/settings files are not
+  product source and must not be committed.
 - CLI loopback smoke on protocol v4: both sides showed code `879725`, the
   sender reported 13 B sent and verified, and the receiver saved `Folder/a.txt`.
-- Phase acceptance: the loopback fault-proxy drop at 62% passes. The
-  two-laptop 80 GB cable-pull acceptance test has not yet been run and remains
-  pending.
-- No admin rights were used and no network settings were changed; test
-  files lived in the system temp folder and were removed.
+- Phase acceptance: the loopback fault-proxy drop at 62% passes. A
+  two-laptop cable-pull test on a reported 61.6 GB, 451-file source passed:
+  the cable was pulled at 62–63%, both processes stayed running, the sender
+  reconnected and resumed at 63%, and the final output reported all verified.
+  The sender output reported 451/451 progress, 450 files sent, and 187 files
+  already on the receiver; the supplied report did not include a skip count to
+  reconcile these figures. The build-plan target is 80 GB, so a full-size
+  acceptance run remains pending.
+- Automated verification used no admin rights and made no network-setting
+  changes; its test files lived in the system temp folder and were removed.
+  Admin-prompt status was not reported for the 2026-12-19 two-laptop run.
