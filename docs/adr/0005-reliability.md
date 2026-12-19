@@ -107,12 +107,15 @@ files are verified.
   received path over 260 characters, NFC normalization of NFD paths, sender
   read-ahead ordering, receiver write pacing delays, and long-path helpers.
 - Workspace checks: `pnpm build`, `pnpm typecheck`, and `pnpm test`
-  (174 tests) pass. Biome check passes on changed project files; full
-  `pnpm lint` still sees the untracked Phase 4 CLI smoke folder.
+  (174 tests) pass. Biome check passes on project source and documentation.
+  In the current workspace, full `pnpm lint` also scans the untracked
+  `EtherLinkPhase4Data\identity.json` and `settings.json` runtime files and
+  reports formatting errors there; these local identity/settings files are
+  not product source and must not be committed.
 - CLI loopback smoke on protocol v4: both sides showed code `879725`, the
   sender reported 13 B sent and verified, and the receiver saved `Folder/a.txt`.
 - Phase acceptance: the loopback fault-proxy drop at 62% passes. The
-  two-laptop 80 GB cable-pull acceptance test is not run in this session and
-  still needs a manual run with two laptops.
+  two-laptop 80 GB cable-pull acceptance test has not yet been run and remains
+  pending.
 - No admin rights were used and no network settings were changed; test
   files lived in the system temp folder and were removed.

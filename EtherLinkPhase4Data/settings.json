@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "deviceName": null,
+  "trustedDevices": {
+    "6458ba33-e32b-4160-879c-4a4b5b8b3393": {
+      "deviceId": "6458ba33-e32b-4160-879c-4a4b5b8b3393",
+      "deviceName": "ROGNOVA",
+      "fingerprint": "587a0f19b0e3a6954551b1d9227e9aa68bcee3934885240cab3efa3312eb99ee",
+      "autoAccept": false,
+      "pairedAt": 1797510904091
+    }
+  }
+}

@@ -2,20 +2,20 @@
 
 Direct laptop-to-laptop file transfer over an Ethernet cable. Plug in a cable, open the app, drop a folder.
 
-This repository is being built phase by phase from the project brief. The engine and CLI discover peers over IPv6 link-local on a wired link and use TLS 1.3 with certificate pinning and first-connection pairing (protocol v4). If the cable is pulled mid-transfer, the sender reconnects and resumes from the receiver's journal. Automatic discovery and transfer passed on two laptops 5/5 (2026-12-17). The GUI and the installer come in later phases.
+This repository is being built phase by phase from the project brief. The engine and CLI discover peers over IPv6 link-local on a wired link and use TLS 1.3 with certificate pinning and first-connection pairing (protocol v4). Reconnect and resume after a dropped connection pass loopback fault-injection tests; the two-laptop cable-pull acceptance test is still pending. Automatic discovery and transfer passed on two laptops 5/5 (2026-12-17). The GUI and installer come in later phases.
 
 ## Status
 
-| Phase | What                                                       | Status                                                         |
-| ----- | ---------------------------------------------------------- | -------------------------------------------------------------- |
-| 0     | Spikes (discovery, throughput)                             | Spike A passed on two laptops; Spike B pending                 |
-| 1     | Foundation: protocol, path safety, engine interfaces, ADRs | Done                                                           |
-| 2     | Engine core on loopback + CLI + fault proxy + tests        | Done                                                           |
-| 3     | Real cable: discovery and transport                        | Done; two-laptop discovery and transfer passed 5/5             |
-| 4     | Trust: TLS 1.3, pairing, accept/decline, settings          | Implemented; TLS 1.3, session-bound pairing, protocol v4       |
-| 5     | Reliability and performance: reconnect, resume, pacing     | Done; loopback 62% drop resumes; two-laptop cable test pending |
-| 6     | Desktop app (Electron + React)                             | Not started                                                    |
-| 7     | Release engineering: installer, signing, updates, website  | Not started                                                    |
+| Phase | What                                                       | Status                                                                                 |
+| ----- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 0     | Spikes (discovery, throughput)                             | Spike A passed on two laptops; Spike B and receiver snapshots pending                  |
+| 1     | Foundation: protocol, path safety, engine interfaces, ADRs | Done                                                                                   |
+| 2     | Engine core on loopback + CLI + fault proxy + tests        | Done                                                                                   |
+| 3     | Real cable: discovery and transport                        | Done; two-laptop discovery and transfer passed 5/5                                     |
+| 4     | Trust: TLS 1.3, pairing, accept/decline, settings          | Implemented; initial two-laptop pairing and transfer observed; trust retest incomplete |
+| 5     | Reliability and performance: reconnect, resume, pacing     | Implemented; loopback 62% drop/resume passes; two-laptop cable-pull test pending       |
+| 6     | Desktop app (Electron + React)                             | Not started                                                                            |
+| 7     | Release engineering: installer, signing, updates, website  | Not started                                                                            |
 
 ## Layout
 

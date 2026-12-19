@@ -89,12 +89,15 @@ six-digit code bound to TLS exporter keying material.
   changed certificate for a known device ID, always-accept default and
   persistence, corrupted byte in transit, dropped connection with journal,
   cancel, and declined offer.
-- Workspace checks: `pnpm build`, `pnpm typecheck`, `pnpm test` (160 tests),
-  and `pnpm lint` pass on tracked project files. Untracked Phase 4 CLI smoke
-  data folders in the workspace are not part of the commit and fail the
-  formatter check; ignore or remove them before a clean `pnpm lint`.
-- The CLI loopback and link-local smoke tests below were run on protocol v3
-  before the session-bound code change; repeat them on v4 before phase release.
-- Two-laptop trust retest: not run in this session.
-- No admin rights were used and no network settings were changed; test files
-  lived in the system temp folder and were removed.
+- Workspace checks at the Phase 4 baseline: `pnpm build`, `pnpm typecheck`,
+  `pnpm test` (160 tests), and `pnpm lint` passed before local runtime
+  smoke-test data folders were created.
+- The earlier CLI loopback and link-local smoke tests used protocol v3. A
+  two-laptop v4 smoke on 2026-12-17 showed receiver code `661967` and a
+  verified 24 B transfer. The sender's matching code was not provided; a
+  second connection without a pairing prompt and before/after network
+  snapshots have not been confirmed. The full two-laptop trust retest remains
+  incomplete.
+- Automated tests used no admin rights and made no network-setting changes;
+  their temporary files were removed. The two-laptop smoke's no-admin status
+  and network snapshots remain unconfirmed.
