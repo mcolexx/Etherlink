@@ -111,13 +111,41 @@ export function SettingsSheet({
     setDeviceName(state.local.deviceName);
   }, [state.local.deviceName]);
 
+  const asideRef = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const aside = asideRef.current;
+    aside?.focus();
+    const focusableSelector =
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !aside) return;
+      const focusable = Array.from(aside.querySelectorAll<HTMLElement>(focusableSelector));
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === aside)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      previous?.focus();
+    };
+  }, []);
 
   const saveName = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
@@ -158,6 +186,8 @@ export function SettingsSheet({
         className="absolute inset-0 cursor-default bg-ink/20"
       />
       <motion.aside
+        ref={asideRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
@@ -165,7 +195,7 @@ export function SettingsSheet({
         animate={{ x: 0 }}
         exit={{ x: "104%" }}
         transition={SPRING_SOFT}
-        className="el-sheet-shadow relative z-10 ml-auto flex h-full w-full max-w-md flex-col border-l border-ink/10 bg-surface"
+        className="el-sheet-shadow relative z-10 ml-auto flex h-full w-full max-w-md flex-col border-l border-ink/10 bg-surface outline-none"
       >
         <header className="flex items-center justify-between border-b border-ink/10 px-6 py-4">
           <div>

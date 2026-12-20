@@ -132,7 +132,9 @@ export default function App() {
               <div className="flex h-full items-center justify-center px-8">
                 <Card className="w-full max-w-md p-7">
                   <Logo className="h-8 w-8" />
-                  <h1 className="mt-4 text-xl font-medium text-ink">EtherLink could not start</h1>
+                  <h1 className="font-display mt-4 text-xl font-semibold tracking-[-0.01em] text-ink">
+                    EtherLink could not start
+                  </h1>
                   <p className="mt-2 break-words text-sm leading-6 text-muted">
                     {loadError ?? "The desktop bridge did not answer."}
                   </p>

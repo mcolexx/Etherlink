@@ -23,7 +23,9 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
       return (
         <div className="flex h-full items-center justify-center px-8">
           <div className="max-w-md rounded-[12px] border border-ink/10 bg-surface p-8">
-            <h1 className="text-xl font-medium text-ink">EtherLink ran into a problem</h1>
+            <h1 className="font-display text-xl font-semibold tracking-[-0.01em] text-ink">
+              EtherLink ran into a problem
+            </h1>
             <p className="mt-2 break-words text-sm leading-6 text-muted">
               {this.state.error.message}
             </p>
