@@ -33,7 +33,7 @@ describe("AppController idle flow", () => {
     await fs.mkdir(path.join(source, "sub"), { recursive: true });
     await fs.writeFile(path.join(source, "a.txt"), "alpha");
     await fs.writeFile(path.join(source, "sub", "b.txt"), "beta");
-    const defaults = { receiveDir, launchAtLogin: false, renameInvalid: false };
+    const defaults = { receiveDir, launchAtLogin: false, renameInvalid: false, hideOnBlur: true };
     const settingsStore = await DesktopSettingsStore.open(dataDir, defaults);
 
     const states: AppStateSnapshot[] = [];
@@ -62,6 +62,7 @@ describe("AppController idle flow", () => {
     expect(initial.phase).toBe("failed");
     expect(initial.problem?.code).toBe("no_adapter");
     expect(initial.firewallPresent).toBe(false);
+    expect(initial.settings.hideOnBlur).toBe(true);
     expect(states.length).toBeGreaterThan(0);
 
     const review = await controller.scanPath(source);
@@ -87,6 +88,7 @@ describe("AppController idle flow", () => {
       receiveDir: nextReceiveDir,
       renameInvalid: true,
       launchAtLogin: true,
+      hideOnBlur: false,
     });
     const updated = controller.getSnapshot();
     expect(updated.local.deviceName).toBe("TEST-LAPTOP");
@@ -94,6 +96,7 @@ describe("AppController idle flow", () => {
       receiveDir: nextReceiveDir,
       renameInvalid: true,
       launchAtLogin: true,
+      hideOnBlur: false,
     });
     expect(settingsStore.values.receiveDir).toBe(nextReceiveDir);
 

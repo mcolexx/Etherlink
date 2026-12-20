@@ -1,6 +1,7 @@
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { useEffect } from "react";
 import type { AppStateSnapshot } from "../shared/state.js";
+import { FLYOUT_WINDOW } from "../shared/window.js";
 import { HomeScreen } from "./screens/Home.js";
 import { IncomingOfferScreen, SendReviewScreen } from "./screens/Offers.js";
 import { PairingScreen } from "./screens/Pairing.js";
@@ -35,18 +36,20 @@ function AppSkeleton() {
   return (
     <div className="flex h-full flex-col" role="status" aria-busy="true">
       <span className="sr-only">Starting EtherLink</span>
-      <header className="shrink-0 pt-4">
-        <div className="mx-auto flex w-full max-w-5xl px-8">
-          <div className="el-bar el-squircle-sm flex h-14 w-full items-center justify-between border border-ink/10 bg-surface px-3">
-            <div className="flex items-center gap-2.5">
-              <Logo className="h-8 w-8" />
-              <p className="font-display text-[18px] leading-5 font-semibold tracking-[-0.02em] text-ink">
-                Ether<span className="text-accent">Link</span>
-              </p>
-            </div>
-            <div className="el-skeleton h-8 w-36 rounded-[10px]" />
-          </div>
+      <header
+        className="flex shrink-0 items-center gap-2 border-b border-ink/10 bg-chrome pl-3"
+        style={{
+          height: FLYOUT_WINDOW.titleBarHeight,
+          paddingRight: "calc(100vw - env(titlebar-area-width, 100vw))",
+        }}
+      >
+        <div className="flex shrink-0 items-center gap-2">
+          <Logo className="h-6 w-6" />
+          <p className="font-display text-[16px] leading-5 font-semibold tracking-[-0.02em] text-ink">
+            Ether<span className="text-accent">Link</span>
+          </p>
         </div>
+        <div className="el-skeleton ml-auto mr-2 h-6 w-24 rounded-[8px]" />
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-8 pt-6 pb-8">
         <div className="el-skeleton h-8 w-72 max-w-full rounded-[8px]" />
@@ -107,40 +110,40 @@ function TopBar({ state }: { state: AppStateSnapshot }) {
   const setSettingsOpen = useUi((store) => store.setSettingsOpen);
   const searching = state.phase === "searching" || state.phase === "found";
   return (
-    <header className="shrink-0 pt-4">
-      <div className="mx-auto flex w-full max-w-5xl px-8">
-        <div className="el-bar el-squircle-sm flex h-14 w-full items-center gap-3 border border-ink/10 bg-surface pr-2 pl-3">
-          <div className="flex min-w-0 shrink-0 items-center gap-2.5">
-            <Logo className="h-8 w-8 shrink-0" />
-            <p className="font-display text-[18px] leading-5 font-semibold tracking-[-0.02em] text-ink">
-              Ether<span className="text-accent">Link</span>
-            </p>
-          </div>
-          <div className="ml-auto flex min-w-0 items-center gap-1">
-            <span className="group relative inline-flex min-w-0 items-center gap-2 px-2 py-1.5 text-[13px] leading-5">
-              <StatusDot tone={searching ? "accent" : "good"} live={searching} />
-              <span className="max-w-[220px] truncate font-medium text-ink">
-                {state.local.deviceName}
-              </span>
-              <span className="sr-only">(This PC)</span>
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute top-full right-0 z-50 mt-1 translate-y-1 rounded-[8px] bg-ink px-2 py-1 text-xs leading-4 font-medium whitespace-nowrap text-canvas opacity-0 transition duration-150 ease-standard group-hover:translate-y-0 group-hover:opacity-100"
-              >
-                This PC
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Settings"
-              title="Settings"
-              className="group flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[12px] text-muted transition-colors duration-150 ease-standard hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <GearIcon className="size-[18px] transition-transform duration-500 ease-spring group-hover:rotate-45" />
-            </button>
-          </div>
-        </div>
+    <header
+      className="el-drag flex shrink-0 items-center gap-2 border-b border-ink/10 bg-chrome pl-3"
+      style={{
+        height: FLYOUT_WINDOW.titleBarHeight,
+        paddingRight: "calc(100vw - env(titlebar-area-width, 100vw))",
+      }}
+    >
+      <div className="flex shrink-0 items-center gap-2">
+        <Logo className="h-6 w-6 shrink-0" />
+        <p className="font-display text-[16px] leading-5 font-semibold tracking-[-0.02em] text-ink">
+          Ether<span className="text-accent">Link</span>
+        </p>
+      </div>
+      <div className="el-no-drag ml-auto flex min-w-0 items-center gap-0.5 pl-1">
+        <span className="group relative inline-flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-[12px] leading-4">
+          <StatusDot tone={searching ? "accent" : "good"} live={searching} />
+          <span className="truncate font-medium text-ink">{state.local.deviceName}</span>
+          <span className="sr-only">(This PC)</span>
+          <span
+            role="tooltip"
+            className="pointer-events-none absolute top-full right-0 z-50 mt-1 translate-y-1 rounded-[8px] bg-ink px-2 py-1 text-xs leading-4 font-medium whitespace-nowrap text-canvas opacity-0 transition duration-150 ease-standard group-hover:translate-y-0 group-hover:opacity-100"
+          >
+            This PC
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          aria-label="Settings"
+          title="Settings"
+          className="group flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-muted transition-colors duration-150 ease-standard hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <GearIcon className="size-[17px] transition-transform duration-500 ease-spring group-hover:rotate-45" />
+        </button>
       </div>
     </header>
   );
@@ -155,6 +158,10 @@ export default function App() {
 
   useEffect(() => {
     void startBridge();
+    const unsubscribe = window.etherlink.onOpenSettings(() => {
+      useUi.getState().setSettingsOpen(true);
+    });
+    return unsubscribe;
   }, []);
 
   return (

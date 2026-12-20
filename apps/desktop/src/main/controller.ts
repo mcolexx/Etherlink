@@ -367,11 +367,13 @@ export class AppController {
       this.deps.setLaunchAtLogin?.(input.launchAtLogin);
     }
     if (input.renameInvalid !== undefined) next.renameInvalid = input.renameInvalid;
+    if (input.hideOnBlur !== undefined) next.hideOnBlur = input.hideOnBlur;
 
     const changed =
       next.receiveDir !== this.settings.receiveDir ||
       next.launchAtLogin !== this.settings.launchAtLogin ||
-      next.renameInvalid !== this.settings.renameInvalid;
+      next.renameInvalid !== this.settings.renameInvalid ||
+      next.hideOnBlur !== this.settings.hideOnBlur;
     if (changed) {
       this.settings = await this.deps.settingsStore.update(next);
     }

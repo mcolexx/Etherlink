@@ -1,11 +1,9 @@
-export type ThemeId = "light" | "dark" | "light-glass" | "dark-glass";
+import { isThemeId, type ThemeId } from "../shared/theme.js";
+
+export { isThemeId, type ThemeId };
 
 const STORAGE_KEY = "etherlink.theme";
 const DEFAULT_THEME: ThemeId = "light";
-
-export function isThemeId(value: unknown): value is ThemeId {
-  return value === "light" || value === "dark" || value === "light-glass" || value === "dark-glass";
-}
 
 export function readStoredTheme(): ThemeId {
   try {
@@ -28,5 +26,14 @@ export function saveTheme(theme: ThemeId): void {
     window.localStorage.setItem(STORAGE_KEY, theme);
   } catch {
     // the theme still applies for this window
+  }
+}
+
+/** Tell main the theme so the native title bar controls match it. Best effort. */
+export function syncWindowTheme(theme: ThemeId): void {
+  try {
+    void window.etherlink.setTheme({ theme }).catch(() => {});
+  } catch {
+    // bridge is not ready yet; the next theme change will sync it
   }
 }

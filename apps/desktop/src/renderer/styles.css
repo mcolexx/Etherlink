@@ -7,6 +7,7 @@
   --color-canvas: var(--el-canvas);
   --color-raised: var(--el-raised);
   --color-surface: var(--el-surface);
+  --color-chrome: var(--el-chrome);
   --color-ink: var(--el-ink);
   --color-muted: var(--el-muted);
   --color-subtle: var(--el-subtle);
@@ -32,6 +33,7 @@
   --el-canvas: #f2f3f5;
   --el-raised: #eef0f3;
   --el-surface: #ffffff;
+  --el-chrome: #ffffff;
   --el-ink: #15181c;
   --el-muted: #4d5560;
   --el-subtle: #68707b;
@@ -56,6 +58,7 @@
   --el-canvas: #0e1114;
   --el-raised: #1e2329;
   --el-surface: #171b20;
+  --el-chrome: #171b20;
   --el-ink: #eef1f4;
   --el-muted: #a9b2bc;
   --el-subtle: #818b96;
@@ -80,6 +83,7 @@
   --el-canvas: #e3e9f2;
   --el-raised: rgba(255, 255, 255, 0.45);
   --el-surface: rgba(255, 255, 255, 0.62);
+  --el-chrome: #f7f9fd;
   --el-ink: #15181c;
   --el-muted: #46505c;
   --el-subtle: #626d7a;
@@ -108,6 +112,7 @@
   --el-canvas: #0b0f14;
   --el-raised: rgba(46, 55, 66, 0.45);
   --el-surface: rgba(28, 34, 42, 0.55);
+  --el-chrome: #14181e;
   --el-ink: #f2f5f8;
   --el-muted: #b4bdc7;
   --el-subtle: #8b95a1;
@@ -166,6 +171,18 @@ body {
 button,
 input {
   font: inherit;
+}
+
+/* Custom title bar drag regions for the frameless flyout window. */
+.el-drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+  user-select: none;
+}
+
+.el-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 /* Cards, bars, and sheets use continuous corners instead of plain rounded rectangles. */

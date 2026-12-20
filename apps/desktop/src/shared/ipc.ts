@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { THEME_IDS } from "./theme.js";
 
 export const IPC_CHANNELS = {
   getState: "etherlink:get-state",
@@ -15,7 +16,9 @@ export const IPC_CHANNELS = {
   revealCompleted: "etherlink:reveal-completed",
   exportDiagnostics: "etherlink:export-diagnostics",
   clearResult: "etherlink:clear-result",
+  themeSet: "etherlink:theme-set",
   stateEvent: "etherlink:state",
+  openSettingsEvent: "etherlink:open-settings",
 } as const;
 
 export const emptyPayloadSchema = z.object({}).strict();
@@ -71,12 +74,20 @@ export const settingsUpdateSchema = z
     receiveDir: z.string().trim().min(1).max(4096).optional(),
     launchAtLogin: z.boolean().optional(),
     renameInvalid: z.boolean().optional(),
+    hideOnBlur: z.boolean().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {
     message: "at least one setting is required",
   });
 export type SettingsUpdateInput = z.infer<typeof settingsUpdateSchema>;
+
+export const themeSetSchema = z
+  .object({
+    theme: z.enum(THEME_IDS),
+  })
+  .strict();
+export type ThemeSetInput = z.infer<typeof themeSetSchema>;
 
 export const trustSetAutoAcceptSchema = z
   .object({

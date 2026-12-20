@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { AppStateSnapshot } from "../shared/state.js";
-import { applyTheme, readStoredTheme, saveTheme, type ThemeId } from "./theme.js";
+import { applyTheme, readStoredTheme, saveTheme, syncWindowTheme, type ThemeId } from "./theme.js";
 
 interface UiState {
   state: AppStateSnapshot | null;
@@ -43,6 +43,7 @@ export const useUi = create<UiState>((set) => ({
   setTheme: (theme) => {
     applyTheme(theme);
     saveTheme(theme);
+    syncWindowTheme(theme);
     set({ theme });
   },
 }));

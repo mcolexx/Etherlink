@@ -18,6 +18,7 @@ const api: DesktopApi = {
   revealCompleted: (input = {}) => ipcRenderer.invoke(IPC_CHANNELS.revealCompleted, input),
   exportDiagnostics: (input = {}) => ipcRenderer.invoke(IPC_CHANNELS.exportDiagnostics, input),
   clearResult: (input = {}) => ipcRenderer.invoke(IPC_CHANNELS.clearResult, input),
+  setTheme: (input) => ipcRenderer.invoke(IPC_CHANNELS.themeSet, input),
   pathForFile: (file) => webUtils.getPathForFile(file),
   onState: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, state: AppStateSnapshot) => {
@@ -25,6 +26,11 @@ const api: DesktopApi = {
     };
     ipcRenderer.on(IPC_CHANNELS.stateEvent, handler);
     return () => ipcRenderer.removeListener(IPC_CHANNELS.stateEvent, handler);
+  },
+  onOpenSettings: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on(IPC_CHANNELS.openSettingsEvent, handler);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.openSettingsEvent, handler);
   },
 };
 

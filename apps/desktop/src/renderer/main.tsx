@@ -5,7 +5,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.js";
 import "./styles.css";
-import { applyTheme, readStoredTheme } from "./theme.js";
+import { applyTheme, readStoredTheme, syncWindowTheme } from "./theme.js";
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   override state: { error: Error | null } = { error: null };
@@ -44,7 +44,9 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
-applyTheme(readStoredTheme());
+const initialTheme = readStoredTheme();
+applyTheme(initialTheme);
+syncWindowTheme(initialTheme);
 
 const container = document.getElementById("root");
 if (!container) throw new Error("root element not found");

@@ -395,6 +395,17 @@ export function SettingsSheet({
               />
             </Row>
             <Row
+              title="Hide when the window loses focus"
+              detail="Hide the flyout when you click another app. Transfers and pairing prompts keep it open."
+            >
+              <Switch
+                checked={state.settings.hideOnBlur}
+                disabled={locked}
+                label="Hide when the window loses focus"
+                onChange={(value) => void updateSetting({ hideOnBlur: value })}
+              />
+            </Row>
+            <Row
               title="Rename invalid file names"
               detail="Rename names Windows cannot save instead of skipping them. Review shows every change first."
             >

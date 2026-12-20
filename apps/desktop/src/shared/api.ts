@@ -8,6 +8,7 @@ import type {
   SelectPeerInput,
   SendBeginInput,
   SettingsUpdateInput,
+  ThemeSetInput,
   TrustSetAutoAcceptInput,
 } from "./ipc.js";
 import type { AppStateSnapshot, SendReviewView } from "./state.js";
@@ -28,7 +29,9 @@ export interface DesktopApi {
   revealCompleted(input?: EmptyPayload): Promise<void>;
   exportDiagnostics(input?: EmptyPayload): Promise<DiagnosticsResult>;
   clearResult(input?: EmptyPayload): Promise<AppStateSnapshot>;
+  setTheme(input: ThemeSetInput): Promise<void>;
   /** Only used for dropped files; resolves a File to its local path inside preload. */
   pathForFile(file: File): string;
   onState(listener: (state: AppStateSnapshot) => void): () => void;
+  onOpenSettings(listener: () => void): () => void;
 }

@@ -49,6 +49,7 @@ export interface DesktopSettingsView {
   receiveDir: string;
   launchAtLogin: boolean;
   renameInvalid: boolean;
+  hideOnBlur: boolean;
 }
 
 export interface RenamedFileView {

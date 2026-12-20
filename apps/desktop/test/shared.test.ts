@@ -20,6 +20,7 @@ import {
   selectPeerSchema,
   sendBeginSchema,
   settingsUpdateSchema,
+  themeSetSchema,
   trustSetAutoAcceptSchema,
 } from "../src/shared/ipc.js";
 import { problemFromError } from "../src/shared/problem.js";
@@ -40,6 +41,8 @@ describe("desktop IPC schemas", () => {
       confirm: true,
     });
     expect(settingsUpdateSchema.parse({ renameInvalid: true })).toEqual({ renameInvalid: true });
+    expect(settingsUpdateSchema.parse({ hideOnBlur: false })).toEqual({ hideOnBlur: false });
+    expect(themeSetSchema.parse({ theme: "dark-glass" })).toEqual({ theme: "dark-glass" });
     expect(trustSetAutoAcceptSchema.parse({ deviceId: "d", autoAccept: false })).toEqual({
       deviceId: "d",
       autoAccept: false,
@@ -63,6 +66,9 @@ describe("desktop IPC schemas", () => {
     expect(settingsUpdateSchema.safeParse({ deviceName: "   " }).success).toBe(false);
     expect(settingsUpdateSchema.safeParse({ launchAtLogin: "true" }).success).toBe(false);
     expect(settingsUpdateSchema.safeParse({ unknown: 1 }).success).toBe(false);
+    expect(settingsUpdateSchema.safeParse({ hideOnBlur: "yes" }).success).toBe(false);
+    expect(themeSetSchema.safeParse({ theme: "blue" }).success).toBe(false);
+    expect(themeSetSchema.safeParse({ theme: "light", extra: true }).success).toBe(false);
     expect(emptyPayloadSchema.safeParse({ extra: true }).success).toBe(false);
     expect(trustSetAutoAcceptSchema.safeParse({ deviceId: "d", autoAccept: 1 }).success).toBe(
       false,

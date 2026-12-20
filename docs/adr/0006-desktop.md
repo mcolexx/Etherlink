@@ -88,6 +88,28 @@ clear problem states.
    auto-update, and website are Phase 7. Pause is not implemented because the
    engine has no pause/resume-offset mechanism; Cancel works in both
    directions. Send-by-manual-address is not exposed; sending uses discovery.
+10. **Compact flyout shell (2026-12-20).** The window is a fixed 400 x 600
+    flyout. All tunable numbers live in `src/shared/window.ts`. It uses
+    `titleBarStyle: "hidden"` with `titleBarOverlay` for native minimize and
+    close controls, and `resizable`, `maximizable`, and `fullscreenable` are
+    off. Overlay colors come from `WINDOW_THEME_TOKENS` in `src/shared/theme.ts`;
+    the renderer sends its theme over validated IPC, and main calls
+    `win.setTitleBarOverlay` so the title bar matches light, dark, and glass
+    themes. Content keeps Windows 11 native window rounding and uses
+    `--el-chrome` for the title bar background.
+    A tray icon uses a zero-dependency PNG in `assets/`. Left click toggles
+    the flyout. The pure `placeFlyout` helper anchors it near the tray inside
+    the display work area for taskbars on any edge, for multiple monitors, and
+    for DPI-scaled displays. The tray menu has Open EtherLink, Receive folder,
+    Settings, and Quit. Close hides to the tray and shows a one-time
+    notification; Quit only comes from the tray. Launch at sign-in passes
+    `--hidden`, so the app starts in the tray. A second launch shows and
+    focuses the existing window. Hide-on-blur is a setting, on by default, and
+    skips active transfers, pairing prompts, incoming offers, and open native
+    dialogs.
+    The React content layout still targets the old wide window. At 400 x 600
+    the screens wrap and scroll inside the window; Phase 2 should retune the
+    content layout for the flyout size.
 
 ## Consequences
 
@@ -101,6 +123,9 @@ clear problem states.
 - Tamper in transit fails at once with `tls_error` in the desktop UI through
   the same problem mapping.
 - Pause and offset-based resume for a single huge file stay future work.
+- The compact flyout keeps the wide-content layout for now. Screens scroll
+  or wrap at 400 x 600. Phase 2 must replace the two-column home layout and
+  reduce screen paddings for the flyout.
 - The UI has not been visually reviewed by a person yet; automated checks and
   the hidden Electron smoke test only prove it builds, loads, and receives
   state through the preload bridge.
@@ -108,18 +133,28 @@ clear problem states.
 ## Verification
 
 - Workspace checks: `pnpm build`, `pnpm typecheck`, `pnpm test`, and
-  `pnpm lint` pass. Tests: 185 total (150 engine, 18 protocol, 7
-  platform-win, 10 desktop).
-- Desktop tests (`apps/desktop/test`): 10 pass, covering IPC Zod schemas
-  (valid, malformed, extra keys, size limits, error paths), formatting and
-  problem copy, idle phase derivation, desktop settings persistence and
-  corrupt-file fallback, and an `AppController` idle test (starts with no
-  adapter, maps `no_adapter`, scans a folder, blocks settings changes during
-  review, clears the review, updates device name/receive folder/settings,
-  restarts listener, and excludes private keys from diagnostics).
+  `pnpm lint` pass. Tests: 197 total (150 engine, 18 protocol, 7
+  platform-win, 22 desktop).
+- Desktop tests (`apps/desktop/test`): 22 pass, covering IPC Zod schemas
+  (valid, malformed, extra keys, size limits, error paths, theme), formatting
+  and problem copy, idle phase derivation, desktop settings persistence,
+  old-file migration, tray-hint persistence, corrupt-file fallback, flyout
+  placement for taskbars on every edge, multiple monitors, clamped corners,
+  tiny work areas, the idle-only blur-hide rule, and an `AppController` idle
+  test (starts with no adapter,
+  maps `no_adapter`, scans a folder, blocks settings changes during review,
+  clears the review, updates device name/receive folder/settings, restarts
+  listener, and excludes private keys from diagnostics).
 - Engine tests: `listTrusted()` persistence and auto-accept updates; receiver
   cancel during an active transfer keeps the completed file, removes the
   partial file, clears the journal, and ends both sides with `cancelled`.
+- Compact flyout check on Windows (Electron 45.3.2): a built run measured
+  `innerWidth`/`innerHeight` 400 x 600, no horizontal page overflow, a
+  309 x 46 Window Controls Overlay with 91 px reserved in the header, and no
+  thick frame or maximize box while minimize stays enabled. Light and dark
+  native title bars matched their header colors. `WM_CLOSE` hid the window to
+  the tray while the process stayed alive, and a second launch restored it.
+  A `--hidden` launch created no visible window.
 - Hidden Electron smoke on Windows (Electron 45.3.2):
   `ETHERLINK_SMOKE_TEST=1 ETHERLINK_DATA_DIR=<temp> ETHERLINK_RECEIVE_DIR=<temp>
   ETHERLINK_PORT=47900 pnpm --filter @etherlink/desktop exec electron .`
