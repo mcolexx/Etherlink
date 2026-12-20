@@ -1,19 +1,25 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans:
-    "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", sans-serif;
-  --color-canvas: #f5f5f7;
-  --color-ink: #1d1d1f;
-  --color-muted: #5b5b60;
-  --color-subtle: #6e6e73;
+  --font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+  --color-canvas: #f2f3f5;
+  --color-raised: #eef0f3;
   --color-surface: #ffffff;
-  --color-line: #d2d2d7;
+  --color-ink: #15181c;
+  --color-muted: #4d5560;
+  --color-subtle: #68707b;
+  --color-line: #d7dbe0;
   --color-accent: #0063cc;
   --color-accent-strong: #004c9e;
-  --color-good: #147a36;
-  --color-warn: #8a4300;
-  --color-danger: #b80018;
+  --color-good: #167a3c;
+  --color-warn: #8a4b08;
+  --color-danger: #b3261e;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html,
@@ -29,10 +35,7 @@ body {
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  background:
-    radial-gradient(1100px 520px at 12% -8%, rgba(0, 113, 227, 0.1), transparent 62%),
-    radial-gradient(900px 500px at 92% 0%, rgba(48, 176, 108, 0.09), transparent 58%),
-    var(--color-canvas);
+  background: var(--color-canvas);
 }
 
 ::selection {
@@ -41,10 +44,104 @@ body {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(60, 60, 67, 0.28) transparent;
+  scrollbar-color: rgba(21, 24, 28, 0.22) transparent;
 }
 
 button,
 input {
   font: inherit;
+}
+
+/* Magnetic primary action: the button leans toward the cursor and its label leans further. */
+.el-button {
+  transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0);
+  transition:
+    transform 160ms var(--ease),
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    opacity 140ms var(--ease);
+}
+
+.el-button:active:not(:disabled) {
+  transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0) scale(0.97);
+}
+
+.el-button-label {
+  transform: translate3d(calc(var(--pull-x, 0px) * 1.5), calc(var(--pull-y, 0px) * 1.5), 0);
+  transition: transform 160ms var(--ease);
+}
+
+.el-hold-button {
+  transition:
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    opacity 140ms var(--ease);
+}
+
+.el-hold-button:hover:not(:disabled) {
+  background-color: var(--color-raised);
+}
+
+/* Live link light while EtherLink is searching for the other laptop. */
+@keyframes el-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.el-live {
+  animation: el-breathe 2.4s var(--ease) infinite;
+}
+
+/* Neutral skeleton shimmer shown only while the bridge starts. */
+@keyframes el-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(180%);
+  }
+}
+
+.el-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-raised);
+}
+
+.el-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  animation: el-sweep 1.4s var(--ease) infinite;
+  transform: translateX(-100%);
+}
+
+.el-sheet-shadow {
+  box-shadow: -8px 0 32px rgba(21, 24, 28, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .el-button,
+  .el-button-label,
+  .el-hold-button,
+  .el-button:active:not(:disabled) {
+    transform: none;
+    transition: none;
+  }
+
+  .el-live,
+  .el-skeleton::after {
+    animation: none;
+  }
+
+  * {
+    scroll-behavior: auto;
+  }
 }

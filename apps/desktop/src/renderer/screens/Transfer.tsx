@@ -9,7 +9,7 @@ import {
 } from "../../shared/format.js";
 import type { AppStateSnapshot } from "../../shared/state.js";
 import { runAction } from "../store.js";
-import { Button, CableIcon, DownloadIcon, GlassCard, UploadIcon } from "../ui.js";
+import { Card, EASE, HoldButton, StatusDot } from "../ui.js";
 
 export function TransferScreen({ state }: { state: AppStateSnapshot }) {
   const progress = state.progress;
@@ -17,11 +17,13 @@ export function TransferScreen({ state }: { state: AppStateSnapshot }) {
 
   if (!progress) {
     return (
-      <div className="mx-auto flex w-full max-w-2xl items-center justify-center px-8 pt-20">
-        <GlassCard className="w-full p-8 text-center">
-          <p className="text-lg font-semibold text-ink">Starting transfer…</p>
-          <p className="mt-2 text-sm text-muted">Preparing files.</p>
-        </GlassCard>
+      <div className="flex flex-1 flex-col">
+        <div className="mx-auto my-auto w-full max-w-2xl px-8 py-8">
+          <Card className="p-7">
+            <p className="text-[17px] font-medium text-ink">Starting transfer</p>
+            <p className="mt-1 text-sm text-muted">Preparing files.</p>
+          </Card>
+        </div>
       </div>
     );
   }
@@ -49,125 +51,111 @@ export function TransferScreen({ state }: { state: AppStateSnapshot }) {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col px-8 pt-9 pb-12">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold tracking-[0.14em] text-subtle uppercase">
-            {sending ? "Sending" : "Receiving"}
-          </p>
-          <h1 className="mt-1.5 text-[30px] leading-tight font-semibold tracking-tight text-ink">
+    <div className="flex flex-1 flex-col">
+      <div className="mx-auto my-auto w-full max-w-3xl px-8 py-8">
+        <div className="mb-5">
+          <p className="text-[13px] text-muted">{sending ? "Sending" : "Receiving"}</p>
+          <h1 className="mt-1 text-[30px] leading-9 font-medium tracking-[-0.02em] text-ink">
             {sending ? `Sending to ${progress.peerName}` : `Receiving from ${progress.peerName}`}
           </h1>
-          <p className="mt-1.5 text-sm text-muted">
+          <p className="mt-1.5 text-sm leading-5 text-muted">
             {reconnecting
               ? "The cable may have been unplugged. Keep both apps open."
               : "Each file is verified with SHA-256 before it is kept."}
           </p>
         </div>
-        <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-accent/10 p-3 text-accent-strong">
-          {sending ? <UploadIcon className="h-6 w-6" /> : <DownloadIcon className="h-6 w-6" />}
-        </div>
-      </div>
 
-      <GlassCard className="p-7">
-        {reconnecting && (
-          <motion.div
-            className="mb-6 flex items-start gap-3 rounded-2xl border border-warn/25 bg-warn/8 px-4 py-3.5 text-sm text-warn"
-            role="status"
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <motion.span
-              className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-warn"
-              animate={{ opacity: [0.35, 1, 0.35] }}
-              transition={{ duration: 1.2, repeat: Number.POSITIVE_INFINITY }}
-            />
+        <Card className="p-7">
+          {reconnecting && (
+            <div
+              className="mb-6 flex items-start gap-2.5 border-b border-ink/10 pb-5 text-sm text-warn"
+              role="status"
+            >
+              <StatusDot tone="warn" className="mt-1.5" />
+              <div>
+                <p className="font-medium">
+                  {reconnecting.attempt !== null
+                    ? "Connection lost. Reconnecting."
+                    : "Connection lost. Waiting for the sender to reconnect."}
+                </p>
+                <p className="mt-0.5 leading-5 text-warn/90">
+                  {reconnecting.attempt !== null && reconnecting.delayMs !== null
+                    ? `Attempt ${reconnecting.attempt}, next try in ${(reconnecting.delayMs / 1000).toFixed(1)} s. Completed files are kept.`
+                    : "Completed files are kept. The transfer continues when the link is back."}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="font-semibold">
-                {reconnecting.attempt !== null
-                  ? "Connection lost. Reconnecting…"
-                  : "Connection lost. Waiting for the sender to reconnect…"}
+              <p className="text-[48px] leading-none font-medium tracking-[-0.03em] text-ink tabular-nums">
+                {percent}%
               </p>
-              <p className="mt-0.5 text-warn/90">
-                {reconnecting.attempt !== null && reconnecting.delayMs !== null
-                  ? `Attempt ${reconnecting.attempt}, next try in ${(reconnecting.delayMs / 1000).toFixed(1)} s. Completed files are kept.`
-                  : "Completed files are kept. The transfer continues when the link is back."}
+              <p className="mt-2 text-sm text-muted tabular-nums">
+                {progress.filesDone} of {progress.totalFiles} files ·{" "}
+                {formatBytes(progress.bytesDone)} of {formatBytes(progress.totalBytes)}
               </p>
             </div>
-          </motion.div>
-        )}
-
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <p className="text-[52px] leading-none font-semibold tracking-tight text-ink tabular-nums">
-              {percent}%
-            </p>
-            <p className="mt-2 text-sm text-muted">
-              {progress.filesDone} of {progress.totalFiles} files ·{" "}
-              {formatBytes(progress.bytesDone)} of {formatBytes(progress.totalBytes)}
-            </p>
+            <div className="text-right">
+              <p className="font-mono text-[22px] leading-7 font-medium text-ink tabular-nums">
+                {formatSpeed(progress.speedBytesPerSec)}
+              </p>
+              <p className="mt-0.5 text-[13px] text-muted">
+                {linkLabel ? `on a ${linkLabel} link` : "current speed"}
+              </p>
+            </div>
           </div>
-          <div className="text-right">
-            <p className="text-2xl font-semibold tracking-tight text-ink tabular-nums">
-              {formatSpeed(progress.speedBytesPerSec)}
-            </p>
-            <p className="mt-1 text-sm text-muted">
-              {linkLabel ? `on a ${linkLabel} link` : "current speed"}
-            </p>
-          </div>
-        </div>
 
-        <div
-          className="mt-5 h-3 w-full overflow-hidden rounded-full bg-line/50"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          aria-label={sending ? "Sending progress" : "Receiving progress"}
-        >
-          <motion.div
-            className="h-full rounded-full bg-gradient-to-r from-accent to-[#2f9bff]"
-            initial={false}
-            animate={{ width: `${percent}%` }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
-          />
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm">
-          <p
-            className="min-w-0 flex-1 truncate text-muted"
-            title={progress.currentFile ?? undefined}
+          <div
+            className="mt-5 h-2 w-full overflow-hidden rounded-full bg-raised"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            aria-label={sending ? "Sending progress" : "Receiving progress"}
           >
-            {waiting
-              ? `Waiting for ${progress.peerName} to accept…`
-              : progress.currentFile
-                ? progress.currentFile
-                : "Preparing…"}
-          </p>
-          <div className="flex items-center gap-2">
-            {progress.resumedFiles > 0 && (
-              <span className="rounded-full bg-good/10 px-3 py-1 text-xs font-semibold text-good">
-                {progress.resumedFiles} already verified
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-subtle">
-              <CableIcon className="h-3.5 w-3.5" />
-              {formatEta(progress.etaSeconds)}
-            </span>
+            <motion.div
+              className="h-full w-full origin-left rounded-full bg-accent"
+              initial={false}
+              animate={{ scaleX: Math.max(percent / 100, 0.001) }}
+              transition={{ duration: 0.22, ease: EASE }}
+            />
           </div>
-        </div>
 
-        <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-subtle">
-            {sending
-              ? "Keep both laptops awake and the cable connected. Cancel keeps completed files."
-              : "Cancel keeps completed files and removes the partial file."}
-          </p>
-          <Button variant="secondary" disabled={cancelling} onClick={() => void cancel()}>
-            {cancelling ? "Cancelling…" : "Cancel transfer"}
-          </Button>
-        </div>
-      </GlassCard>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p
+              className="min-w-0 flex-1 truncate text-muted"
+              title={progress.currentFile ?? undefined}
+            >
+              {waiting
+                ? `Waiting for ${progress.peerName} to accept`
+                : progress.currentFile
+                  ? progress.currentFile
+                  : "Preparing"}
+            </p>
+            <div className="flex items-center gap-3 text-[13px] text-subtle tabular-nums">
+              {progress.resumedFiles > 0 && (
+                <span className="text-good">{progress.resumedFiles} already verified</span>
+              )}
+              <span>{formatEta(progress.etaSeconds)}</span>
+            </div>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-ink/10 pt-5">
+            <p className="text-[13px] leading-5 text-subtle">
+              Hold to cancel. Completed files stay saved
+              {sending ? "" : " and the partial file is removed"}.
+            </p>
+            <HoldButton
+              onConfirm={() => void cancel()}
+              disabled={cancelling}
+              label={cancelling ? "Cancelling" : "Hold to cancel"}
+              holdingLabel="Keep holding"
+            />
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

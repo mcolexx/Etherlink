@@ -1,7 +1,8 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { AppStateSnapshot } from "../../shared/state.js";
 import { runAction, useUi } from "../store.js";
-import { Button, CloseIcon, FolderIcon, Pill, ShieldIcon } from "../ui.js";
+import { Button, CloseIcon, EASE, FolderIcon, ShieldIcon, StatusDot } from "../ui.js";
 
 function Switch({
   checked,
@@ -14,6 +15,26 @@ function Switch({
   label: string;
   onChange: (checked: boolean) => void;
 }) {
+  const reduce = useReducedMotion();
+  const [squash, setSquash] = useState(false);
+  const timer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const toggle = (): void => {
+    if (!reduce) {
+      setSquash(true);
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setSquash(false), 150);
+    }
+    onChange(!checked);
+  };
+
   return (
     <button
       type="button"
@@ -21,18 +42,21 @@ function Switch({
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="inline-flex h-11 w-16 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-45"
+      onClick={toggle}
+      className="inline-flex h-10 w-14 shrink-0 cursor-pointer items-center justify-center rounded-[8px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-45"
     >
       <span
-        className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-200 ${
-          checked ? "bg-good" : "bg-line"
+        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-150 ease-standard ${
+          checked ? "bg-accent" : "bg-ink/15"
         }`}
       >
-        <span
-          className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-            checked ? "translate-x-5" : "translate-x-0"
-          }`}
+        <motion.span
+          className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-[0_1px_2px_rgba(21,24,28,0.22)]"
+          animate={{ x: checked ? 20 : 0, scaleX: squash ? 1.22 : 1 }}
+          transition={{
+            x: { duration: reduce ? 0 : 0.16, ease: EASE },
+            scaleX: { duration: reduce ? 0 : squash ? 0.12 : 0.16, ease: EASE },
+          }}
         />
       </span>
     </button>
@@ -42,18 +66,18 @@ function Switch({
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h3 className="text-xs font-semibold tracking-[0.14em] text-subtle uppercase">{title}</h3>
-      <div className="mt-3 space-y-3">{children}</div>
+      <h3 className="text-[13px] font-medium text-muted">{title}</h3>
+      <div className="mt-1">{children}</div>
     </section>
   );
 }
 
 function Row({ title, detail, children }: { title: string; detail?: string; children: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 rounded-2xl border border-line/70 bg-white/70 px-4 py-3">
+    <div className="flex items-start justify-between gap-4 border-b border-ink/8 py-3">
       <div className="min-w-0">
         <p className="text-sm font-medium text-ink">{title}</p>
-        {detail && <p className="mt-0.5 text-xs leading-relaxed text-muted">{detail}</p>}
+        {detail && <p className="mt-0.5 text-[13px] leading-5 text-muted">{detail}</p>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -84,7 +108,7 @@ export function SettingsSheet({
     setSaving(true);
     const result = await runAction(() => window.etherlink.settingsUpdate({ deviceName: trimmed }));
     setSaving(false);
-    if (result) showToast("Device name saved.");
+    if (result) showToast("Device name saved");
     else setDeviceName(state.local.deviceName);
   };
 
@@ -99,7 +123,7 @@ export function SettingsSheet({
     if (!chosen) return;
     if (chosen === state.settings.receiveDir) return;
     const result = await runAction(() => window.etherlink.settingsUpdate({ receiveDir: chosen }));
-    if (result) showToast("Receive folder saved.");
+    if (result) showToast("Receive folder saved");
   };
 
   const exportDiagnostics = async (): Promise<void> => {
@@ -108,47 +132,52 @@ export function SettingsSheet({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex justify-end"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Settings"
-    >
+    <>
       <button
         type="button"
         aria-label="Close settings"
         onClick={onClose}
-        className="absolute inset-0 cursor-default bg-black/25 backdrop-blur-[2px]"
+        className="absolute inset-0 cursor-default bg-ink/20"
       />
-      <aside className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/70 bg-surface shadow-[0_0_60px_rgba(0,0,0,0.18)]">
-        <header className="flex items-center justify-between border-b border-line/60 px-6 py-5">
+      <motion.aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
+        initial={{ opacity: 0, x: 16, scale: 0.985 }}
+        animate={{ opacity: 1, x: 0, scale: 1 }}
+        exit={{ opacity: 0, x: 10, scale: 0.99 }}
+        transition={{ duration: 0.22, ease: EASE }}
+        style={{ transformOrigin: "top right" }}
+        className="el-sheet-shadow relative z-10 flex h-full w-full max-w-md flex-col border-l border-ink/10 bg-surface"
+      >
+        <header className="flex items-center justify-between border-b border-ink/10 px-6 py-4">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight text-ink">Settings</h2>
-            <p className="mt-0.5 text-xs text-muted">Device, receiving, and paired laptops</p>
+            <h2 className="text-[20px] leading-7 font-medium text-ink">Settings</h2>
+            <p className="mt-0.5 text-[13px] text-muted">Device, receiving, and paired laptops</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-black/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="flex size-9 cursor-pointer items-center justify-center rounded-[8px] text-muted transition-colors duration-150 ease-standard hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <CloseIcon className="h-5 w-5" />
+            <CloseIcon className="size-5" />
           </button>
         </header>
 
-        <div className="flex-1 space-y-7 overflow-y-auto px-6 py-6">
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
           {locked && (
-            <p className="rounded-2xl border border-warn/20 bg-warn/8 px-4 py-3 text-sm text-warn">
+            <p className="border-l-2 border-warn pl-3 text-sm leading-5 text-warn">
               Finish the current transfer to change settings.
             </p>
           )}
 
           <Section title="This device">
-            <form onSubmit={(event) => void saveName(event)} className="space-y-2">
+            <form onSubmit={(event) => void saveName(event)} className="border-b border-ink/8 py-3">
               <label htmlFor="device-name" className="block text-sm font-medium text-ink">
                 Device name
               </label>
-              <div className="flex gap-2">
+              <div className="mt-2 flex gap-2">
                 <input
                   id="device-name"
                   type="text"
@@ -156,7 +185,7 @@ export function SettingsSheet({
                   maxLength={255}
                   disabled={locked}
                   onChange={(event) => setDeviceName(event.target.value)}
-                  className="min-h-11 min-w-0 flex-1 rounded-2xl border border-line bg-white px-3.5 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/25 disabled:opacity-50"
+                  className="min-h-10 min-w-0 flex-1 rounded-[8px] border border-ink/12 bg-surface px-3 text-sm text-ink outline-none transition-colors duration-150 ease-standard focus:border-accent focus:ring-2 focus:ring-accent/25 disabled:opacity-50"
                 />
                 <Button
                   type="submit"
@@ -171,25 +200,30 @@ export function SettingsSheet({
                   Save
                 </Button>
               </div>
-              <p className="text-xs text-muted">Shown to the other laptop when you connect.</p>
+              <p className="mt-1.5 text-[13px] leading-5 text-muted">
+                Shown to the other laptop when you connect.
+              </p>
             </form>
-            <div className="rounded-2xl border border-line/70 bg-white/70 px-4 py-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-ink">Receive folder</p>
-                  <p className="mt-0.5 break-all text-xs text-muted">{state.settings.receiveDir}</p>
-                </div>
-                <Button
-                  variant="secondary"
-                  disabled={locked}
-                  onClick={() => void chooseReceiveDir()}
-                  className="shrink-0"
-                >
-                  <FolderIcon className="h-4 w-4" />
-                  Choose
-                </Button>
+
+            <div className="flex items-center justify-between gap-3 border-b border-ink/8 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-ink">Receive folder</p>
+                <p className="mt-0.5 break-all text-[13px] leading-5 text-muted">
+                  {state.settings.receiveDir}
+                </p>
               </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={locked}
+                onClick={() => void chooseReceiveDir()}
+                className="shrink-0"
+              >
+                <FolderIcon className="size-4" />
+                Choose
+              </Button>
             </div>
+
             <Row
               title="Start EtherLink at sign-in"
               detail="Open the app automatically when you sign in to Windows."
@@ -216,7 +250,7 @@ export function SettingsSheet({
 
           <Section title="Paired laptops">
             {state.trustedDevices.length === 0 ? (
-              <p className="rounded-2xl border border-line/70 bg-white/60 px-4 py-3 text-sm text-muted">
+              <p className="border-b border-ink/8 py-3 text-sm leading-6 text-muted">
                 No paired laptops yet. The first connection shows a six-digit code on both laptops.
               </p>
             ) : (
@@ -242,41 +276,54 @@ export function SettingsSheet({
                 </Row>
               ))
             )}
-            <p className="text-xs leading-relaxed text-muted">
-              <ShieldIcon className="mr-1 inline h-3.5 w-3.5 text-good" />
-              Paired laptops are pinned by certificate fingerprint. First connections require the
-              matching six-digit code on both laptops.
+            <p className="mt-3 flex items-start gap-2 text-[13px] leading-5 text-muted">
+              <ShieldIcon className="mt-0.5 size-4 shrink-0 text-good" />
+              <span>
+                Paired laptops are pinned by certificate fingerprint. First connections require the
+                matching six-digit code on both laptops.
+              </span>
             </p>
           </Section>
 
           <Section title="Diagnostics">
-            <div className="rounded-2xl border border-line/70 bg-white/70 px-4 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-medium text-ink">Firewall rule</p>
-                {state.firewallPresent === true && <Pill tone="good">Found</Pill>}
-                {state.firewallPresent === false && <Pill tone="warn">Not found</Pill>}
-                {state.firewallPresent === null && <Pill>Unknown</Pill>}
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-muted">
-                EtherLink never changes firewall or network settings. The installer adds one
-                firewall rule for TCP 47800 and UDP 47801.
-              </p>
+            <div className="flex items-center justify-between gap-3 border-b border-ink/8 py-3">
+              <p className="text-sm font-medium text-ink">Firewall rule</p>
+              <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
+                <StatusDot
+                  tone={
+                    state.firewallPresent === true
+                      ? "good"
+                      : state.firewallPresent === false
+                        ? "warn"
+                        : "muted"
+                  }
+                />
+                {state.firewallPresent === true
+                  ? "Found"
+                  : state.firewallPresent === false
+                    ? "Not found"
+                    : "Unknown"}
+              </span>
             </div>
-            <Button variant="secondary" onClick={() => void exportDiagnostics()}>
+            <p className="mt-3 text-[13px] leading-5 text-muted">
+              EtherLink never changes firewall or network settings. The installer adds one firewall
+              rule for TCP 47800 and UDP 47801.
+            </p>
+            <Button variant="secondary" className="mt-3" onClick={() => void exportDiagnostics()}>
               Export diagnostics
             </Button>
-            <p className="text-xs text-muted">
+            <p className="mt-2 text-[13px] leading-5 text-muted">
               Saves adapter details, peer list, paired-device names, and recent app logs to a JSON
               file you choose. Private keys are never included.
             </p>
           </Section>
 
-          <div className="border-t border-line/60 pt-4 text-xs text-subtle">
+          <div className="border-t border-ink/10 pt-4 text-xs text-subtle">
             <p>EtherLink desktop · protocol v{state.protocolVersion}</p>
             <p className="mt-1 break-all">Device ID {state.local.deviceId}</p>
           </div>
         </div>
-      </aside>
-    </div>
+      </motion.aside>
+    </>
   );
 }

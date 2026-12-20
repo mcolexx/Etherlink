@@ -1,15 +1,7 @@
 import { formatBytes, formatDuration, readableReason } from "../../shared/format.js";
 import type { AppStateSnapshot } from "../../shared/state.js";
 import { runAction } from "../store.js";
-import {
-  AlertIcon,
-  ArrowRightIcon,
-  Button,
-  CheckIcon,
-  FolderIcon,
-  GlassCard,
-  Pill,
-} from "../ui.js";
+import { AlertIcon, Button, Card, CheckIcon, FolderIcon, Tag } from "../ui.js";
 
 export function CompleteScreen({ state }: { state: AppStateSnapshot }) {
   const summary = state.summary!;
@@ -23,110 +15,106 @@ export function CompleteScreen({ state }: { state: AppStateSnapshot }) {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col px-8 pt-10 pb-12">
-      <GlassCard className="p-8">
-        <div className="flex flex-col items-center text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-good/10 text-good">
-            <CheckIcon className="h-8 w-8" />
-          </div>
-          <p className="mt-5 text-xs font-semibold tracking-[0.16em] text-subtle uppercase">
-            {receiving ? "Received" : "Sent"} · complete
-          </p>
-          <h1 className="mt-1.5 text-[30px] leading-tight font-semibold tracking-tight text-ink">
-            All files verified
-          </h1>
-          <p className="mt-2 text-[15px] text-muted">
-            {receiving
-              ? `${summary.peerName} sent ${summary.topLevelName}. Every file passed SHA-256 verification.`
-              : `${summary.topLevelName} arrived at ${summary.peerName}. Every file passed SHA-256 verification.`}
-          </p>
-        </div>
-
-        <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-2xl bg-canvas/85 p-4 text-center">
-            <p className="text-2xl font-semibold tracking-tight text-ink tabular-nums">
-              {summary.filesVerified}
-            </p>
-            <p className="mt-1 text-xs font-medium text-subtle">files verified</p>
-          </div>
-          <div className="rounded-2xl bg-canvas/85 p-4 text-center">
-            <p className="text-2xl font-semibold tracking-tight text-ink tabular-nums">
-              {formatBytes(summary.bytes)}
-            </p>
-            <p className="mt-1 text-xs font-medium text-subtle">total size</p>
-          </div>
-          <div className="rounded-2xl bg-canvas/85 p-4 text-center">
-            <p className="text-2xl font-semibold tracking-tight text-ink tabular-nums">
-              {formatDuration(summary.durationMs)}
-            </p>
-            <p className="mt-1 text-xs font-medium text-subtle">time</p>
-          </div>
-          <div className="rounded-2xl bg-canvas/85 p-4 text-center">
-            <p className="text-2xl font-semibold tracking-tight text-ink tabular-nums">
-              {summary.resumedFiles}
-            </p>
-            <p className="mt-1 text-xs font-medium text-subtle">already verified</p>
-          </div>
-        </div>
-
-        {summary.direction === "send" && summary.reconnects > 0 && (
-          <p className="mt-4 text-center text-sm text-muted">
-            Recovered from {summary.reconnects} connection{" "}
-            {summary.reconnects === 1 ? "drop" : "drops"} without restarting completed files.
-          </p>
-        )}
-
-        {receiving && summary.destinationPath && (
-          <div className="mt-5 flex items-center gap-3 rounded-2xl border border-line/70 bg-white/65 px-4 py-3">
-            <FolderIcon className="h-5 w-5 shrink-0 text-accent-strong" />
-            <p className="min-w-0 flex-1 break-all text-sm text-ink">{summary.destinationPath}</p>
-            <button
-              type="button"
-              onClick={() => void reveal()}
-              className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-accent hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              Show in folder
-            </button>
-          </div>
-        )}
-
-        {(summary.filesSkipped > 0 || summary.skipped.length > 0) && (
-          <div className="mt-5 rounded-2xl border border-line/80 bg-white/60 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <AlertIcon className="h-4 w-4 text-warn" />
-              <p className="text-sm font-semibold text-ink">Skipped files</p>
-              <Pill tone="warn">
-                {summary.skipped.length > 0 ? summary.skipped.length : summary.filesSkipped} skipped
-              </Pill>
+    <div className="flex flex-1 flex-col">
+      <div className="mx-auto my-auto w-full max-w-xl px-8 py-8">
+        <Card className="p-7">
+          <div className="flex items-start gap-3.5">
+            <CheckIcon className="mt-1 size-5 shrink-0 text-good" />
+            <div className="min-w-0">
+              <p className="text-[13px] text-muted">
+                {receiving ? "Received · complete" : "Sent · complete"}
+              </p>
+              <h1 className="mt-1 text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">
+                All files verified
+              </h1>
+              <p className="mt-2 text-[15px] leading-6 text-muted">
+                {receiving
+                  ? `${summary.peerName} sent ${summary.topLevelName}. Every file passed SHA-256 verification.`
+                  : `${summary.topLevelName} arrived at ${summary.peerName}. Every file passed SHA-256 verification.`}
+              </p>
             </div>
-            {summary.skipped.length > 0 && (
-              <div className="mt-3 max-h-44 space-y-2 overflow-y-auto pr-1 text-sm">
-                {summary.skipped.map((item) => (
-                  <div
-                    key={`${item.path}-${item.reason}`}
-                    className="flex flex-wrap items-baseline gap-2 rounded-xl bg-canvas/80 px-3 py-2"
-                  >
-                    <span className="break-all text-ink">{item.path}</span>
-                    <span className="text-xs text-subtle">{readableReason(item.reason)}</span>
-                  </div>
-                ))}
+          </div>
+
+          <dl className="mt-6 border-t border-ink/10 text-sm">
+            <div className="flex items-baseline justify-between gap-4 border-b border-ink/8 py-2.5">
+              <dt className="text-muted">Files verified</dt>
+              <dd className="font-mono text-ink tabular-nums">{summary.filesVerified}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 border-b border-ink/8 py-2.5">
+              <dt className="text-muted">Total size</dt>
+              <dd className="font-mono text-ink tabular-nums">{formatBytes(summary.bytes)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 border-b border-ink/8 py-2.5">
+              <dt className="text-muted">Time</dt>
+              <dd className="font-mono text-ink tabular-nums">
+                {formatDuration(summary.durationMs)}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 border-b border-ink/8 py-2.5">
+              <dt className="text-muted">Already verified</dt>
+              <dd className="font-mono text-ink tabular-nums">{summary.resumedFiles}</dd>
+            </div>
+            {summary.direction === "send" && summary.reconnects > 0 && (
+              <div className="flex items-baseline justify-between gap-4 border-b border-ink/8 py-2.5">
+                <dt className="text-muted">Recovered connections</dt>
+                <dd className="font-mono text-ink tabular-nums">{summary.reconnects}</dd>
               </div>
             )}
-          </div>
-        )}
+          </dl>
 
-        <div className="mt-7 flex justify-center gap-3">
-          {receiving && (
-            <Button variant="secondary" onClick={() => void reveal()}>
-              <FolderIcon className="h-4 w-4" />
-              Show in folder
-            </Button>
+          {summary.direction === "send" && summary.reconnects > 0 && (
+            <p className="mt-3 text-sm leading-5 text-muted">
+              Recovered from {summary.reconnects} connection{" "}
+              {summary.reconnects === 1 ? "drop" : "drops"} without restarting completed files.
+            </p>
           )}
-          <Button variant="primary" onClick={() => void done()}>
-            Done
-          </Button>
-        </div>
-      </GlassCard>
+
+          {receiving && summary.destinationPath && (
+            <div className="mt-5 flex items-center gap-3 border-t border-ink/10 pt-4">
+              <FolderIcon className="size-4 shrink-0 text-subtle" />
+              <p className="min-w-0 flex-1 break-all text-sm text-ink">{summary.destinationPath}</p>
+              <Button variant="secondary" size="sm" onClick={() => void reveal()}>
+                Show in folder
+              </Button>
+            </div>
+          )}
+
+          {(summary.filesSkipped > 0 || summary.skipped.length > 0) && (
+            <div className="mt-5 border-t border-ink/10 pt-4">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <AlertIcon className="size-4 shrink-0 text-warn" />
+                <p className="text-sm font-medium text-ink">Skipped files</p>
+                <span className="font-mono text-xs text-subtle">
+                  {summary.skipped.length > 0 ? summary.skipped.length : summary.filesSkipped}{" "}
+                  skipped
+                </span>
+              </div>
+              {summary.skipped.length > 0 && (
+                <div className="mt-2 max-h-44 overflow-y-auto border-t border-ink/8 text-sm">
+                  {summary.skipped.map((item) => (
+                    <div
+                      key={`${item.path}-${item.reason}`}
+                      className="grid grid-cols-[68px_minmax(0,1fr)] items-baseline gap-3 border-b border-ink/8 py-2"
+                    >
+                      <Tag tone="warn">Skipped</Tag>
+                      <div className="min-w-0">
+                        <p className="break-all text-ink">{item.path}</p>
+                        <p className="text-xs text-subtle">{readableReason(item.reason)}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="mt-6 flex justify-end border-t border-ink/10 pt-5">
+            <Button variant="primary" onClick={() => void done()}>
+              Done
+            </Button>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -139,42 +127,34 @@ export function ProblemScreen({ state }: { state: AppStateSnapshot }) {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col px-8 pt-10 pb-12">
-      <GlassCard className="p-8">
-        <div className="flex items-start gap-4">
-          <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-full bg-warn/10 p-3 text-warn">
-            <AlertIcon className="h-6 w-6" />
+    <div className="flex flex-1 flex-col">
+      <div className="mx-auto my-auto w-full max-w-xl px-8 py-8">
+        <Card className="p-7">
+          <div className="flex items-start gap-3.5">
+            <AlertIcon className="mt-1 size-5 shrink-0 text-warn" />
+            <div className="min-w-0">
+              <p className="text-[13px] text-muted">Transfer stopped</p>
+              <h1 className="mt-1 text-[26px] leading-8 font-medium tracking-[-0.015em] text-ink">
+                {problem.title}
+              </h1>
+              <p className="mt-2 text-[15px] leading-6 text-muted">{problem.message}</p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-semibold tracking-[0.14em] text-subtle uppercase">
-              Transfer stopped
-            </p>
-            <h1 className="mt-1.5 text-[26px] leading-tight font-semibold tracking-tight text-ink">
-              {problem.title}
-            </h1>
-            <p className="mt-2 text-[15px] leading-relaxed text-muted">{problem.message}</p>
-          </div>
-        </div>
 
-        {problem.fix && (
-          <div className="mt-6 rounded-2xl border border-accent/15 bg-accent/[0.06] p-4">
-            <p className="text-xs font-semibold tracking-wide text-accent-strong uppercase">
-              What to do
-            </p>
-            <p className="mt-1.5 text-sm leading-relaxed text-ink">{problem.fix}</p>
-          </div>
-        )}
+          {problem.fix && (
+            <div className="mt-5 border-t border-ink/10 pt-4">
+              <p className="text-[13px] font-medium text-ink">What to do</p>
+              <p className="mt-1 text-sm leading-6 text-muted">{problem.fix}</p>
+            </div>
+          )}
 
-        <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-subtle">
-            Completed files stay saved. Partial files are removed.
-          </p>
-          <Button variant="primary" onClick={() => void home()}>
-            Back to home
-            <ArrowRightIcon className="h-4 w-4" />
-          </Button>
-        </div>
-      </GlassCard>
+          <div className="mt-6 flex justify-end border-t border-ink/10 pt-5">
+            <Button variant="primary" onClick={() => void home()}>
+              Back to home
+            </Button>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

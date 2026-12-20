@@ -1,67 +1,318 @@
-import type { ButtonHTMLAttributes, ReactNode, SVGProps } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  type SVGProps,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+
+export const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+type ButtonSize = "sm" | "md";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
+  size?: ButtonSize;
+  magnetic?: boolean;
 }
 
-const BUTTON_STYLES: Record<ButtonVariant, string> = {
-  primary:
-    "bg-accent text-white shadow-[0_8px_20px_rgba(0,99,204,0.22)] hover:bg-accent-strong active:bg-accent-strong",
-  secondary:
-    "border border-line bg-white/85 text-ink shadow-[0_2px_10px_rgba(0,0,0,0.04)] hover:bg-white active:bg-canvas",
-  ghost: "text-muted hover:bg-black/[0.05] hover:text-ink active:bg-black/[0.08]",
-  danger: "bg-danger text-white shadow-[0_8px_20px_rgba(184,0,24,0.18)] hover:brightness-95",
+const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
+  primary: "bg-accent text-white enabled:hover:bg-accent-strong",
+  secondary: "border-ink/12 bg-surface text-ink enabled:hover:bg-raised",
+  ghost: "text-muted enabled:hover:bg-ink/5 enabled:hover:text-ink",
+  danger: "bg-danger text-white enabled:hover:brightness-95",
 };
 
-export function Button({ variant = "primary", className = "", type, ...props }: ButtonProps) {
+const BUTTON_SIZES: Record<ButtonSize, string> = {
+  sm: "min-h-8 px-3 text-sm",
+  md: "min-h-10 px-4 text-[15px]",
+};
+
+export function Button({
+  variant = "primary",
+  size = "md",
+  magnetic = false,
+  className = "",
+  type,
+  children,
+  onPointerMove,
+  onPointerLeave,
+  onBlur,
+  ...props
+}: ButtonProps) {
+  const ref = useRef<HTMLButtonElement>(null);
+
+  const resetPull = (): void => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.setProperty("--pull-x", "0px");
+    el.style.setProperty("--pull-y", "0px");
+  };
+
+  const handleMove = (event: ReactPointerEvent<HTMLButtonElement>): void => {
+    onPointerMove?.(event);
+    if (!magnetic || props.disabled) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const el = ref.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const dx = (event.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+    const dy = (event.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+    const clamp = (value: number): number => Math.max(-1, Math.min(1, value));
+    el.style.setProperty("--pull-x", `${(clamp(dx) * 3.5).toFixed(2)}px`);
+    el.style.setProperty("--pull-y", `${(clamp(dy) * 2.5).toFixed(2)}px`);
+  };
+
   return (
     <button
+      ref={ref}
       type={type ?? "button"}
-      className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-[15px] font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100 ${BUTTON_STYLES[variant]} ${className}`}
+      onPointerMove={handleMove}
+      onPointerLeave={(event) => {
+        onPointerLeave?.(event);
+        resetPull();
+      }}
+      onBlur={(event) => {
+        onBlur?.(event);
+        resetPull();
+      }}
+      className={`el-button inline-flex cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-transparent font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-raised disabled:text-subtle ${BUTTON_SIZES[size]} ${BUTTON_VARIANTS[variant]} ${className}`}
       {...props}
-    />
+    >
+      <span className="el-button-label inline-flex items-center justify-center gap-2">
+        {children}
+      </span>
+    </button>
   );
 }
 
-export function GlassCard({
-  children,
-  className = "",
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <section
-      className={`rounded-[28px] border border-white/80 bg-surface/80 shadow-[0_18px_50px_rgba(0,0,0,0.07)] backdrop-blur-xl ${className}`}
-    >
+    <section className={`rounded-[12px] border border-ink/10 bg-surface ${className}`}>
       {children}
     </section>
   );
 }
 
-export function Pill({
+export function StatusDot({
+  tone = "muted",
+  live = false,
+  className = "",
+}: {
+  tone?: "good" | "warn" | "muted" | "accent";
+  live?: boolean;
+  className?: string;
+}) {
+  const tones = {
+    good: "bg-good",
+    warn: "bg-warn",
+    muted: "bg-subtle/50",
+    accent: "bg-accent",
+  };
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block size-1.5 shrink-0 rounded-full ${tones[tone]} ${live ? "el-live" : ""} ${className}`}
+    />
+  );
+}
+
+export function Tag({
   children,
   tone = "neutral",
   className = "",
 }: {
   children: ReactNode;
-  tone?: "neutral" | "good" | "warn" | "info";
+  tone?: "neutral" | "warn" | "good";
   className?: string;
 }) {
   const tones = {
-    neutral: "border-line/80 bg-white/70 text-muted",
-    good: "border-good/20 bg-good/10 text-good",
-    warn: "border-warn/20 bg-warn/10 text-warn",
-    info: "border-accent/20 bg-accent/10 text-accent-strong",
+    neutral: "bg-raised text-muted",
+    warn: "bg-warn/10 text-warn",
+    good: "bg-good/10 text-good",
   };
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold tracking-wide ${tones[tone]} ${className}`}
+      className={`inline-flex items-center rounded-[6px] px-1.5 py-0.5 font-mono text-[11px] leading-4 font-medium ${tones[tone]} ${className}`}
     >
       {children}
     </span>
+  );
+}
+
+interface ProgressSlotButtonProps extends Omit<ButtonProps, "children"> {
+  busy: boolean;
+  busyLabel: string;
+  children: ReactNode;
+}
+
+export function ProgressSlotButton({
+  busy,
+  busyLabel,
+  children,
+  className = "w-[184px]",
+  variant = "primary",
+  type,
+  ...props
+}: ProgressSlotButtonProps) {
+  return (
+    <div className={`relative h-10 shrink-0 ${className}`}>
+      <AnimatePresence initial={false}>
+        {busy ? (
+          <motion.div
+            key="busy"
+            role="progressbar"
+            aria-label={busyLabel}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.12, ease: EASE }}
+            className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-[8px] border border-ink/12 bg-raised px-4 text-sm font-medium text-ink"
+          >
+            <motion.span
+              aria-hidden="true"
+              className="absolute inset-y-0 left-0 w-2/5 bg-accent/12"
+              animate={{ x: ["-110%", "320%"] }}
+              transition={{ duration: 1.2, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" }}
+            />
+            <span className="relative z-10">{busyLabel}</span>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="button"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.12, ease: EASE }}
+            className="absolute inset-0 flex"
+          >
+            <Button type={type} variant={variant} className="h-10 w-full" {...props}>
+              {children}
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export function HoldButton({
+  onConfirm,
+  disabled = false,
+  label = "Hold to cancel",
+  holdingLabel = "Keep holding",
+  holdMs = 900,
+  className = "",
+}: {
+  onConfirm: () => void;
+  disabled?: boolean;
+  label?: string;
+  holdingLabel?: string;
+  holdMs?: number;
+  className?: string;
+}) {
+  const [progress, setProgress] = useState(0);
+  const progressRef = useRef(0);
+  const holdingRef = useRef(false);
+  const doneRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+  const lastRef = useRef(0);
+  const onConfirmRef = useRef(onConfirm);
+  onConfirmRef.current = onConfirm;
+
+  const stopLoop = useCallback((): void => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
+
+  const tick = (now: number): void => {
+    const dt = Math.min(50, Math.max(0, now - lastRef.current));
+    lastRef.current = now;
+    if (holdingRef.current) {
+      progressRef.current = Math.min(1, progressRef.current + dt / holdMs);
+      setProgress(progressRef.current);
+      if (progressRef.current >= 1) {
+        holdingRef.current = false;
+        doneRef.current = true;
+        progressRef.current = 0;
+        setProgress(0);
+        stopLoop();
+        onConfirmRef.current();
+        return;
+      }
+    } else {
+      progressRef.current = Math.max(0, progressRef.current - dt / 240);
+      setProgress(progressRef.current);
+      if (progressRef.current <= 0) {
+        stopLoop();
+        return;
+      }
+    }
+    rafRef.current = requestAnimationFrame(tick);
+  };
+
+  const begin = (): void => {
+    if (disabled || doneRef.current || holdingRef.current) return;
+    holdingRef.current = true;
+    lastRef.current = performance.now();
+    if (rafRef.current === null) rafRef.current = requestAnimationFrame(tick);
+  };
+
+  const end = (): void => {
+    holdingRef.current = false;
+    doneRef.current = false;
+  };
+
+  useEffect(() => {
+    if (!disabled) return;
+    holdingRef.current = false;
+    progressRef.current = 0;
+    setProgress(0);
+    stopLoop();
+  }, [disabled, stopLoop]);
+
+  useEffect(() => stopLoop, [stopLoop]);
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={label}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        begin();
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+      onKeyDown={(event) => {
+        if (event.repeat) return;
+        if (event.key === " " || event.key === "Enter") {
+          event.preventDefault();
+          begin();
+        }
+      }}
+      onKeyUp={(event) => {
+        if (event.key === " " || event.key === "Enter") end();
+      }}
+      onBlur={end}
+      className={`el-hold-button relative inline-flex h-10 min-w-[148px] cursor-pointer touch-none items-center justify-center overflow-hidden rounded-[8px] border border-ink/15 bg-surface px-4 text-sm font-medium text-ink select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 origin-left bg-ink/10"
+        style={{ transform: `scaleX(${progress})` }}
+      />
+      <span className="relative z-10">{progress > 0 ? holdingLabel : label}</span>
+    </button>
   );
 }
 
@@ -69,7 +320,7 @@ type IconProps = SVGProps<SVGSVGElement>;
 
 function IconBase({
   children,
-  className = "h-5 w-5",
+  className = "h-[18px] w-[18px]",
   ...props
 }: IconProps & { children: ReactNode }) {
   return (
@@ -77,7 +328,7 @@ function IconBase({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -92,7 +343,7 @@ function IconBase({
 export function LaptopIcon(props: IconProps) {
   return (
     <IconBase {...props}>
-      <rect x="3.5" y="5" width="17" height="11" rx="2.2" />
+      <rect x="3.5" y="5" width="17" height="11" rx="2" />
       <path d="M2 19h20" />
     </IconBase>
   );
@@ -159,6 +410,14 @@ export function CloseIcon(props: IconProps) {
   );
 }
 
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </IconBase>
+  );
+}
+
 export function ArrowRightIcon(props: IconProps) {
   return (
     <IconBase {...props}>
@@ -198,24 +457,13 @@ export function CableIcon(props: IconProps) {
   );
 }
 
-export function Logo({ className = "h-9 w-9" }: { className?: string }) {
+export function Logo({ className = "h-8 w-8" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id="el-logo-a" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#0a84ff" />
-          <stop offset="100%" stopColor="#0063cc" />
-        </linearGradient>
-        <linearGradient id="el-logo-b" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#34c759" />
-          <stop offset="100%" stopColor="#147a36" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="12" fill="url(#el-logo-a)" />
-      <circle cx="12.5" cy="20" r="4" fill="white" />
-      <circle cx="27.5" cy="20" r="4" fill="white" fillOpacity="0.92" />
-      <path d="M16.5 20h7" stroke="white" strokeWidth="2.6" strokeLinecap="round" />
-      <circle cx="27.5" cy="20" r="2" fill="url(#el-logo-b)" />
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="#0063cc" />
+      <circle cx="10" cy="16" r="3" fill="white" />
+      <circle cx="22" cy="16" r="3" fill="white" fillOpacity="0.88" />
+      <path d="M13 16h6" stroke="white" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }

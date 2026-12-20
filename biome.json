@@ -8,6 +8,7 @@
       "!**/.turbo",
       "!**/.freebuff",
       "!**/coverage",
+      "!**/.claude/skills/unslop",
       "!EtherLinkPhase4*"
     ]
   },

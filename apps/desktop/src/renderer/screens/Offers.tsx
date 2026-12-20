@@ -7,11 +7,12 @@ import {
   ArrowRightIcon,
   Button,
   CableIcon,
+  Card,
   DownloadIcon,
   FolderIcon,
-  GlassCard,
-  Pill,
+  ProgressSlotButton,
   ShieldIcon,
+  Tag,
   UploadIcon,
 } from "../ui.js";
 
@@ -31,89 +32,86 @@ export function IncomingOfferScreen({ state }: { state: AppStateSnapshot }) {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col items-center px-8 pt-10 pb-12">
-      <GlassCard className="w-full p-8">
-        <div className="flex items-start gap-5">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent-strong">
-            <DownloadIcon className="h-7 w-7" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-xs font-semibold tracking-[0.14em] text-subtle uppercase">
-                Incoming transfer
+    <div className="flex flex-1 flex-col">
+      <div className="mx-auto my-auto w-full max-w-2xl px-8 py-8">
+        <Card className="p-7">
+          <div className="flex items-start gap-3.5">
+            <DownloadIcon className="mt-0.5 size-5 shrink-0 text-subtle" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+                <span>Incoming transfer</span>
+                {trusted && (
+                  <span className="inline-flex items-center gap-1.5 text-good">
+                    <ShieldIcon className="size-4" />
+                    Paired device
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-1 text-[26px] leading-8 font-medium tracking-[-0.015em] text-ink">
+                {offer.deviceName} wants to send {offer.fileCount}{" "}
+                {offer.fileCount === 1 ? "file" : "files"}
+              </h1>
+              <p className="mt-2 text-[15px] leading-6 text-muted">
+                Nothing is written until you accept. Every file is checked with SHA-256 before it is
+                kept.
               </p>
-              {trusted && (
-                <Pill tone="good">
-                  <ShieldIcon className="h-3.5 w-3.5" />
-                  Paired device
-                </Pill>
-              )}
             </div>
-            <h1 className="mt-1.5 text-2xl leading-snug font-semibold tracking-tight text-ink">
-              {offer.deviceName} wants to send {offer.fileCount} files
-            </h1>
-            <p className="mt-2 text-[15px] text-muted">
-              Nothing is written until you accept. Every file is checked with SHA-256 before it is
-              kept.
-            </p>
           </div>
-        </div>
 
-        <div className="mt-7 grid gap-3 rounded-2xl bg-canvas/80 p-4 text-sm sm:grid-cols-2">
-          <div>
-            <p className="text-xs font-semibold tracking-wide text-subtle uppercase">Save to</p>
-            <p className="mt-1 break-all text-ink">{offer.destinationPath}</p>
-          </div>
-          <div>
-            <p className="text-xs font-semibold tracking-wide text-subtle uppercase">Size</p>
-            <p className="mt-1 text-ink">
-              {formatBytes(offer.totalBytes)} · {offer.fileCount} files
-            </p>
-          </div>
-          <div>
-            <p className="text-xs font-semibold tracking-wide text-subtle uppercase">Free space</p>
-            <p className="mt-1 text-ink">{formatBytes(offer.freeBytes)}</p>
-          </div>
-          <div>
-            <p className="text-xs font-semibold tracking-wide text-subtle uppercase">Top folder</p>
-            <p className="mt-1 flex items-center gap-1.5 text-ink">
-              <FolderIcon className="h-4 w-4 text-muted" />
-              {offer.topLevelName}
-            </p>
-          </div>
-        </div>
+          <dl className="mt-6 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 border-t border-ink/10 text-sm">
+            <dt className="border-b border-ink/8 py-2.5 text-muted">Save to</dt>
+            <dd className="border-b border-ink/8 py-2.5 text-right break-all text-ink">
+              {offer.destinationPath}
+            </dd>
+            <dt className="border-b border-ink/8 py-2.5 text-muted">Size</dt>
+            <dd className="border-b border-ink/8 py-2.5 text-right text-ink tabular-nums">
+              {formatBytes(offer.totalBytes)} · {offer.fileCount}{" "}
+              {offer.fileCount === 1 ? "file" : "files"}
+            </dd>
+            <dt className="border-b border-ink/8 py-2.5 text-muted">Free space</dt>
+            <dd className="border-b border-ink/8 py-2.5 text-right text-ink tabular-nums">
+              {formatBytes(offer.freeBytes)}
+            </dd>
+            <dt className="py-2.5 text-muted">Top folder</dt>
+            <dd className="flex items-center justify-end gap-1.5 py-2.5 text-ink">
+              <FolderIcon className="size-4 text-subtle" />
+              <span className="truncate">{offer.topLevelName}</span>
+            </dd>
+          </dl>
 
-        {!enoughSpace && (
-          <p className="mt-4 flex items-center gap-2 text-sm font-medium text-danger">
-            <AlertIcon className="h-4 w-4" />
-            Not enough free space in this folder.
+          {!enoughSpace && (
+            <p className="mt-4 flex items-center gap-2 text-sm font-medium text-danger">
+              <AlertIcon className="size-4 shrink-0" />
+              Not enough free space in this folder.
+            </p>
+          )}
+
+          <div className="mt-6 flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              magnetic
+              disabled={submitting || !enoughSpace}
+              onClick={() => void respond("accept")}
+            >
+              Accept
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={submitting || !enoughSpace}
+              onClick={() => void respond("always_accept")}
+            >
+              Always accept from this device
+            </Button>
+            <Button variant="ghost" disabled={submitting} onClick={() => void respond("decline")}>
+              Decline
+            </Button>
+          </div>
+          <p className="mt-3 text-[13px] leading-5 text-subtle">
+            Always accept can be changed later in Settings. Leave it off for devices you do not
+            know.
           </p>
-        )}
-
-        <div className="mt-7 flex flex-wrap items-center gap-3">
-          <Button
-            variant="primary"
-            disabled={submitting || !enoughSpace}
-            onClick={() => void respond("accept")}
-          >
-            Accept
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={submitting || !enoughSpace}
-            onClick={() => void respond("always_accept")}
-          >
-            Always accept from this device
-          </Button>
-          <Button variant="ghost" disabled={submitting} onClick={() => void respond("decline")}>
-            Decline
-          </Button>
-        </div>
-        <p className="mt-3 text-xs text-subtle">
-          “Always accept” can be changed later in Settings. Leave “Always accept” off for new
-          devices you do not know.
-        </p>
-      </GlassCard>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -134,140 +132,152 @@ export function SendReviewScreen({ state }: { state: AppStateSnapshot }) {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col px-8 pt-8 pb-12">
-      <div className="mb-5">
-        <p className="text-xs font-semibold tracking-[0.14em] text-subtle uppercase">
-          Review before sending
-        </p>
-        <h1 className="mt-1.5 text-[30px] leading-tight font-semibold tracking-tight text-ink">
-          Send {review.rootName}
-        </h1>
-        <p className="mt-2 text-[15px] text-muted">
-          Nothing is sent until you press Send. The other laptop will ask its owner to accept.
-        </p>
-      </div>
-
-      <GlassCard className="p-6">
-        <div className="flex flex-wrap items-start justify-between gap-5">
-          <div className="flex min-w-0 items-start gap-4">
-            <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-accent/10 p-3 text-accent-strong">
-              <UploadIcon className="h-6 w-6" />
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-lg font-semibold text-ink" title={review.rootName}>
-                {review.rootName}
-              </p>
-              <p className="mt-0.5 truncate text-sm text-muted" title={review.sourcePath}>
-                {review.sourcePath}
-              </p>
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-2xl font-semibold tracking-tight text-ink">
-              {formatBytes(review.totalBytes)}
-            </p>
-            <p className="mt-0.5 text-sm text-muted">
-              {review.fileCount} {review.fileCount === 1 ? "file" : "files"}
-            </p>
-          </div>
+    <div className="flex flex-1 flex-col">
+      <div className="mx-auto my-auto w-full max-w-3xl px-8 py-8">
+        <div className="mb-5">
+          <p className="text-[13px] text-muted">Review before sending</p>
+          <h1 className="mt-1 text-[30px] leading-9 font-medium tracking-[-0.02em] text-ink">
+            Send {review.rootName}
+          </h1>
+          <p className="mt-1.5 text-[15px] leading-6 text-muted">
+            Nothing is sent until you press Send. The other laptop will ask its owner to accept.
+          </p>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-canvas/80 px-4 py-3">
-          <div className="flex items-center gap-2 text-sm text-muted">
-            <ArrowRightIcon className="h-4 w-4" />
-            {peer ? (
-              <span>
-                To <span className="font-semibold text-ink">{peer.deviceName}</span>
-              </span>
-            ) : (
-              <span className="text-warn">No laptop connected yet</span>
-            )}
+        <Card className="p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <UploadIcon className="mt-0.5 size-5 shrink-0 text-subtle" />
+              <div className="min-w-0">
+                <p
+                  className="truncate text-[17px] leading-6 font-medium text-ink"
+                  title={review.rootName}
+                >
+                  {review.rootName}
+                </p>
+                <p className="truncate text-[13px] text-muted" title={review.sourcePath}>
+                  {review.sourcePath}
+                </p>
+              </div>
+            </div>
+            <div className="text-right">
+              <p className="font-mono text-[22px] leading-7 font-medium text-ink tabular-nums">
+                {formatBytes(review.totalBytes)}
+              </p>
+              <p className="text-[13px] text-muted">
+                {review.fileCount} {review.fileCount === 1 ? "file" : "files"}
+              </p>
+            </div>
           </div>
-          {peer && (
-            <div className="flex items-center gap-2">
-              <Pill tone={slow ? "warn" : "neutral"}>
-                <CableIcon className="h-3.5 w-3.5" />
-                {peer.linkSpeedLabel}
-              </Pill>
-              {peer.trusted ? (
-                <Pill tone="good">
-                  <ShieldIcon className="h-3.5 w-3.5" />
-                  Paired
-                </Pill>
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-y border-ink/10 py-3 text-sm">
+            <div className="flex items-center gap-2 text-muted">
+              <ArrowRightIcon className="size-4" />
+              {peer ? (
+                <span>
+                  To <span className="font-medium text-ink">{peer.deviceName}</span>
+                </span>
               ) : (
-                <Pill tone="warn">Code pairing next</Pill>
+                <span className="text-warn">No laptop connected yet</span>
               )}
             </div>
-          )}
-        </div>
-
-        {(skippedCount > 0 || renamedCount > 0) && (
-          <div className="mt-5 rounded-2xl border border-line/80 bg-white/60 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <AlertIcon className="h-4 w-4 text-warn" />
-              <p className="text-sm font-semibold text-ink">Skipped and renamed files</p>
-              {skippedCount > 0 && <Pill tone="warn">{skippedCount} skipped</Pill>}
-              {renamedCount > 0 && <Pill tone="info">{renamedCount} renamed</Pill>}
-            </div>
-            <div className="mt-3 max-h-52 space-y-2 overflow-y-auto pr-1 text-sm">
-              {review.renamed.map((item) => (
-                <div
-                  key={`${item.from}-${item.to}`}
-                  className="flex flex-wrap items-baseline gap-2 rounded-xl bg-canvas/80 px-3 py-2"
-                >
-                  <span className="text-xs font-semibold text-accent-strong">RENAMED</span>
-                  <span className="break-all text-ink">{item.from}</span>
-                  <ArrowRightIcon className="h-3.5 w-3.5 text-subtle" />
-                  <span className="break-all text-ink">{item.to}</span>
-                  <span className="text-xs text-subtle">{readableReason(item.reason)}</span>
-                </div>
-              ))}
-              {review.skipped.map((item) => (
-                <div
-                  key={`${item.path}-${item.reason}`}
-                  className="flex flex-wrap items-baseline gap-2 rounded-xl bg-canvas/80 px-3 py-2"
-                >
-                  <span className="text-xs font-semibold text-warn">SKIPPED</span>
-                  <span className="break-all text-ink">{item.path}</span>
-                  <span className="text-xs text-subtle">{readableReason(item.reason)}</span>
-                </div>
-              ))}
-            </div>
+            {peer && (
+              <div className="flex items-center gap-3 text-[13px] text-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <CableIcon className="size-4" />
+                  {peer.linkSpeedLabel}
+                </span>
+                {peer.trusted ? (
+                  <span className="inline-flex items-center gap-1.5 text-good">
+                    <ShieldIcon className="size-4" />
+                    Paired
+                  </span>
+                ) : (
+                  <span className="text-warn">Code pairing next</span>
+                )}
+              </div>
+            )}
           </div>
-        )}
 
-        {slow && (
-          <p className="mt-4 flex items-start gap-2 text-sm text-warn">
-            <CableIcon className="mt-0.5 h-4 w-4 shrink-0" />
-            Slow link ({peer?.linkSpeedLabel}). Transfers will be slow; a gigabit cable and port are
-            needed for full speed.
-          </p>
-        )}
+          {(skippedCount > 0 || renamedCount > 0) && (
+            <div className="mt-4">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <AlertIcon className="size-4 shrink-0 text-warn" />
+                <p className="font-medium text-ink">Skipped and renamed files</p>
+                <span className="font-mono text-xs text-subtle">
+                  {skippedCount} skipped · {renamedCount} renamed
+                </span>
+              </div>
+              <div className="mt-2 max-h-44 overflow-y-auto border-t border-ink/8 text-sm">
+                {review.renamed.map((item) => (
+                  <div
+                    key={`${item.from}-${item.to}`}
+                    className="grid grid-cols-[68px_minmax(0,1fr)] items-baseline gap-3 border-b border-ink/8 py-2"
+                  >
+                    <Tag>Renamed</Tag>
+                    <div className="min-w-0">
+                      <p className="break-all text-ink">
+                        {item.from}
+                        <span className="mx-1.5 text-subtle">to</span>
+                        {item.to}
+                      </p>
+                      <p className="text-xs text-subtle">{readableReason(item.reason)}</p>
+                    </div>
+                  </div>
+                ))}
+                {review.skipped.map((item) => (
+                  <div
+                    key={`${item.path}-${item.reason}`}
+                    className="grid grid-cols-[68px_minmax(0,1fr)] items-baseline gap-3 border-b border-ink/8 py-2"
+                  >
+                    <Tag tone="warn">Skipped</Tag>
+                    <div className="min-w-0">
+                      <p className="break-all text-ink">{item.path}</p>
+                      <p className="text-xs text-subtle">{readableReason(item.reason)}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-        {review.fileCount === 0 && (
-          <p className="mt-4 flex items-start gap-2 text-sm font-medium text-danger">
-            <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-            Nothing to send. All items were skipped.
-          </p>
-        )}
+          {slow && (
+            <p className="mt-4 flex items-start gap-2 text-sm text-warn">
+              <CableIcon className="mt-0.5 size-4 shrink-0" />
+              <span>
+                Slow link ({peer?.linkSpeedLabel}). Transfers will be slow. A gigabit cable and port
+                are needed for full speed.
+              </span>
+            </p>
+          )}
 
-        <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
-          <Button
-            variant="ghost"
-            onClick={() => void runAction(() => window.etherlink.clearResult())}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={submitting || !peer || review.fileCount === 0}
-            onClick={() => void send()}
-          >
-            <ArrowRightIcon className="h-4 w-4" />
-            {peer ? `Send to ${peer.deviceName}` : "Send"}
-          </Button>
-        </div>
-      </GlassCard>
+          {review.fileCount === 0 && (
+            <p className="mt-4 flex items-start gap-2 text-sm font-medium text-danger">
+              <AlertIcon className="mt-0.5 size-4 shrink-0" />
+              <span>Nothing to send. All items were skipped.</span>
+            </p>
+          )}
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-ink/10 pt-5">
+            <Button
+              variant="ghost"
+              onClick={() => void runAction(() => window.etherlink.clearResult())}
+            >
+              Cancel
+            </Button>
+            <ProgressSlotButton
+              busy={submitting}
+              busyLabel="Starting transfer"
+              className="w-[216px]"
+              disabled={submitting || !peer || review.fileCount === 0}
+              onClick={() => void send()}
+            >
+              <ArrowRightIcon className="size-4" />
+              {peer ? `Send to ${peer.deviceName}` : "Send"}
+            </ProgressSlotButton>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

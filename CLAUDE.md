@@ -110,3 +110,4 @@ ETHERLINK_SMOKE_TEST=1 pnpm --filter @etherlink/desktop start  # hidden boot che
 - `etherlink-phase-runner` — the one-phase-per-session workflow.
 - `etherlink-test-matrix` — manual two-machine checklist and loopback fault-injection harness.
 - `etherlink-release` — signing, installer firewall rule, auto-update, SmartScreen.
+- `unslop` — UI audit and refinement passes (installed from heydamir/unslop, CC BY 4.0, Damir Sokolovsky).
