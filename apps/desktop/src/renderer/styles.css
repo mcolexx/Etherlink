@@ -2,6 +2,7 @@
 
 @theme {
   --font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "IBM Plex Sans Variable", "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
   --color-canvas: #f2f3f5;
   --color-raised: #eef0f3;
@@ -16,10 +17,12 @@
   --color-warn: #8a4b08;
   --color-danger: #b3261e;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 :root {
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 html,
@@ -52,11 +55,11 @@ input {
   font: inherit;
 }
 
-/* Magnetic primary action: the button leans toward the cursor and its label leans further. */
+/* Magnetic primary action: the button leans toward the cursor and settles back with a spring. */
 .el-button {
   transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0);
   transition:
-    transform 160ms var(--ease),
+    transform 420ms var(--ease-spring),
     background-color 140ms var(--ease),
     border-color 140ms var(--ease),
     color 140ms var(--ease),
@@ -64,7 +67,13 @@ input {
 }
 
 .el-button:active:not(:disabled) {
-  transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0) scale(0.97);
+  transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0) scale(0.955);
+  transition:
+    transform 90ms var(--ease),
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    opacity 140ms var(--ease);
 }
 
 .el-button-label {
@@ -74,6 +83,7 @@ input {
 
 .el-hold-button {
   transition:
+    transform 420ms var(--ease-spring),
     background-color 140ms var(--ease),
     border-color 140ms var(--ease),
     opacity 140ms var(--ease);
@@ -81,6 +91,15 @@ input {
 
 .el-hold-button:hover:not(:disabled) {
   background-color: var(--color-raised);
+}
+
+.el-hold-button:active:not(:disabled) {
+  transform: scale(0.975);
+  transition:
+    transform 90ms var(--ease),
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    opacity 140ms var(--ease);
 }
 
 /* Live link light while EtherLink is searching for the other laptop. */
@@ -96,6 +115,34 @@ input {
 
 .el-live {
   animation: el-breathe 2.4s var(--ease) infinite;
+}
+
+/* Packets that travel along the connected link line. */
+@keyframes el-packet {
+  0% {
+    left: 0%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  86% {
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+.el-packet {
+  left: 0%;
+  opacity: 0;
+  animation: el-packet 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.el-packet-late {
+  animation-delay: 1.2s;
 }
 
 /* Neutral skeleton shimmer shown only while the bridge starts. */
@@ -131,14 +178,20 @@ input {
   .el-button,
   .el-button-label,
   .el-hold-button,
-  .el-button:active:not(:disabled) {
+  .el-button:active:not(:disabled),
+  .el-hold-button:active:not(:disabled) {
     transform: none;
     transition: none;
   }
 
   .el-live,
+  .el-packet,
   .el-skeleton::after {
     animation: none;
+  }
+
+  .el-packet {
+    display: none;
   }
 
   * {

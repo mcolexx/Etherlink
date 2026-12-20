@@ -17,6 +17,7 @@
     "@etherlink/engine": "workspace:*",
     "@etherlink/platform-win": "workspace:*",
     "@etherlink/protocol": "workspace:*",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/ibm-plex-sans": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "framer-motion": "^15.0.3",

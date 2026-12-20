@@ -2,7 +2,16 @@ import { motion, useReducedMotion } from "framer-motion";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { AppStateSnapshot } from "../../shared/state.js";
 import { runAction, useUi } from "../store.js";
-import { Button, CloseIcon, EASE, FolderIcon, ShieldIcon, StatusDot } from "../ui.js";
+import {
+  Button,
+  CloseIcon,
+  EASE,
+  FolderIcon,
+  ShieldIcon,
+  SPRING_BOUNCY,
+  SPRING_SOFT,
+  StatusDot,
+} from "../ui.js";
 
 function Switch({
   checked,
@@ -52,10 +61,11 @@ function Switch({
       >
         <motion.span
           className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-[0_1px_2px_rgba(21,24,28,0.22)]"
-          animate={{ x: checked ? 20 : 0, scaleX: squash ? 1.22 : 1 }}
+          animate={{ x: checked ? 20 : 0, scaleX: squash ? 1.22 : 1, scaleY: squash ? 0.86 : 1 }}
           transition={{
-            x: { duration: reduce ? 0 : 0.16, ease: EASE },
-            scaleX: { duration: reduce ? 0 : squash ? 0.12 : 0.16, ease: EASE },
+            x: reduce ? { duration: 0 } : SPRING_BOUNCY,
+            scaleX: { duration: reduce ? 0 : squash ? 0.12 : 0.18, ease: EASE },
+            scaleY: { duration: reduce ? 0 : squash ? 0.12 : 0.18, ease: EASE },
           }}
         />
       </span>
@@ -66,7 +76,7 @@ function Switch({
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h3 className="text-[13px] font-medium text-muted">{title}</h3>
+      <h3 className="font-display text-[13px] font-semibold text-muted">{title}</h3>
       <div className="mt-1">{children}</div>
     </section>
   );
@@ -100,6 +110,14 @@ export function SettingsSheet({
   useEffect(() => {
     setDeviceName(state.local.deviceName);
   }, [state.local.deviceName]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const saveName = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
@@ -143,16 +161,17 @@ export function SettingsSheet({
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        initial={{ opacity: 0, x: 16, scale: 0.985 }}
-        animate={{ opacity: 1, x: 0, scale: 1 }}
-        exit={{ opacity: 0, x: 10, scale: 0.99 }}
-        transition={{ duration: 0.22, ease: EASE }}
-        style={{ transformOrigin: "top right" }}
-        className="el-sheet-shadow relative z-10 flex h-full w-full max-w-md flex-col border-l border-ink/10 bg-surface"
+        initial={{ x: "104%" }}
+        animate={{ x: 0 }}
+        exit={{ x: "104%" }}
+        transition={SPRING_SOFT}
+        className="el-sheet-shadow relative z-10 ml-auto flex h-full w-full max-w-md flex-col border-l border-ink/10 bg-surface"
       >
         <header className="flex items-center justify-between border-b border-ink/10 px-6 py-4">
           <div>
-            <h2 className="text-[20px] leading-7 font-medium text-ink">Settings</h2>
+            <h2 className="font-display text-[22px] leading-7 font-semibold tracking-[-0.015em] text-ink">
+              Settings
+            </h2>
             <p className="mt-0.5 text-[13px] text-muted">Device, receiving, and paired laptops</p>
           </div>
           <button

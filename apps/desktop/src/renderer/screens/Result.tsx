@@ -1,7 +1,7 @@
 import { formatBytes, formatDuration, readableReason } from "../../shared/format.js";
 import type { AppStateSnapshot } from "../../shared/state.js";
 import { runAction } from "../store.js";
-import { AlertIcon, Button, Card, CheckIcon, FolderIcon, Tag } from "../ui.js";
+import { AlertIcon, Button, Card, FolderIcon, SuccessMark, Tag } from "../ui.js";
 
 export function CompleteScreen({ state }: { state: AppStateSnapshot }) {
   const summary = state.summary!;
@@ -18,13 +18,13 @@ export function CompleteScreen({ state }: { state: AppStateSnapshot }) {
     <div className="flex flex-1 flex-col">
       <div className="mx-auto my-auto w-full max-w-xl px-8 py-8">
         <Card className="p-7">
-          <div className="flex items-start gap-3.5">
-            <CheckIcon className="mt-1 size-5 shrink-0 text-good" />
+          <div className="flex items-start gap-4">
+            <SuccessMark />
             <div className="min-w-0">
               <p className="text-[13px] text-muted">
                 {receiving ? "Received · complete" : "Sent · complete"}
               </p>
-              <h1 className="mt-1 text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">
+              <h1 className="font-display mt-1 text-[30px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink">
                 All files verified
               </h1>
               <p className="mt-2 text-[15px] leading-6 text-muted">
@@ -109,7 +109,7 @@ export function CompleteScreen({ state }: { state: AppStateSnapshot }) {
           )}
 
           <div className="mt-6 flex justify-end border-t border-ink/10 pt-5">
-            <Button variant="primary" onClick={() => void done()}>
+            <Button variant="primary" magnetic onClick={() => void done()}>
               Done
             </Button>
           </div>
@@ -134,7 +134,7 @@ export function ProblemScreen({ state }: { state: AppStateSnapshot }) {
             <AlertIcon className="mt-1 size-5 shrink-0 text-warn" />
             <div className="min-w-0">
               <p className="text-[13px] text-muted">Transfer stopped</p>
-              <h1 className="mt-1 text-[26px] leading-8 font-medium tracking-[-0.015em] text-ink">
+              <h1 className="font-display mt-1 text-[28px] leading-[1.15] font-semibold tracking-[-0.02em] text-ink">
                 {problem.title}
               </h1>
               <p className="mt-2 text-[15px] leading-6 text-muted">{problem.message}</p>
@@ -149,7 +149,7 @@ export function ProblemScreen({ state }: { state: AppStateSnapshot }) {
           )}
 
           <div className="mt-6 flex justify-end border-t border-ink/10 pt-5">
-            <Button variant="primary" onClick={() => void home()}>
+            <Button variant="primary" magnetic onClick={() => void home()}>
               Back to home
             </Button>
           </div>

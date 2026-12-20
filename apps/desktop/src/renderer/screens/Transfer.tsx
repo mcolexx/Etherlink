@@ -9,7 +9,7 @@ import {
 } from "../../shared/format.js";
 import type { AppStateSnapshot } from "../../shared/state.js";
 import { runAction } from "../store.js";
-import { Card, EASE, HoldButton, StatusDot } from "../ui.js";
+import { Card, HoldButton, SPRING, StatusDot } from "../ui.js";
 
 export function TransferScreen({ state }: { state: AppStateSnapshot }) {
   const progress = state.progress;
@@ -55,7 +55,7 @@ export function TransferScreen({ state }: { state: AppStateSnapshot }) {
       <div className="mx-auto my-auto w-full max-w-3xl px-8 py-8">
         <div className="mb-5">
           <p className="text-[13px] text-muted">{sending ? "Sending" : "Receiving"}</p>
-          <h1 className="mt-1 text-[30px] leading-9 font-medium tracking-[-0.02em] text-ink">
+          <h1 className="font-display mt-1 text-[32px] leading-[1.1] font-semibold tracking-[-0.025em] text-ink">
             {sending ? `Sending to ${progress.peerName}` : `Receiving from ${progress.peerName}`}
           </h1>
           <p className="mt-1.5 text-sm leading-5 text-muted">
@@ -89,7 +89,7 @@ export function TransferScreen({ state }: { state: AppStateSnapshot }) {
 
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-[48px] leading-none font-medium tracking-[-0.03em] text-ink tabular-nums">
+              <p className="font-display text-[52px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
                 {percent}%
               </p>
               <p className="mt-2 text-sm text-muted tabular-nums">
@@ -119,7 +119,7 @@ export function TransferScreen({ state }: { state: AppStateSnapshot }) {
               className="h-full w-full origin-left rounded-full bg-accent"
               initial={false}
               animate={{ scaleX: Math.max(percent / 100, 0.001) }}
-              transition={{ duration: 0.22, ease: EASE }}
+              transition={SPRING}
             />
           </div>
 

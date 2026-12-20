@@ -3,7 +3,7 @@ import { useState } from "react";
 import { formatPairingCode } from "../../shared/format.js";
 import type { AppStateSnapshot } from "../../shared/state.js";
 import { runAction } from "../store.js";
-import { Button, Card, EASE, ShieldIcon } from "../ui.js";
+import { Button, Card, EASE, ShieldIcon, SPRING } from "../ui.js";
 
 export function PairingScreen({ state }: { state: AppStateSnapshot }) {
   const pairing = state.pairing!;
@@ -30,7 +30,7 @@ export function PairingScreen({ state }: { state: AppStateSnapshot }) {
                 : `${pairing.peerDeviceName} wants to pair`}
             </span>
           </div>
-          <h1 className="mt-2 text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">
+          <h1 className="font-display mt-2 text-[30px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink">
             Check the matching code
           </h1>
           <p className="mt-1.5 text-[15px] leading-6 text-muted">
@@ -44,8 +44,23 @@ export function PairingScreen({ state }: { state: AppStateSnapshot }) {
             transition={{ duration: 0.24, ease: EASE }}
             aria-live="polite"
           >
-            <p className="font-mono text-[48px] leading-none font-medium tracking-[0.12em] text-ink tabular-nums">
-              {formatPairingCode(pairing.code)}
+            <span className="sr-only">{formatPairingCode(pairing.code)}</span>
+            <p
+              aria-hidden="true"
+              className="font-mono text-[48px] leading-none font-medium tracking-[0.12em] text-ink tabular-nums"
+            >
+              {Array.from(formatPairingCode(pairing.code)).map((char, index) => (
+                <motion.span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: code changes remount the screen
+                  key={`${index}-${char}`}
+                  className="inline-block whitespace-pre"
+                  initial={{ opacity: 0, y: 8, scale: 0.85 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...SPRING, delay: 0.06 + index * 0.035 }}
+                >
+                  {char}
+                </motion.span>
+              ))}
             </p>
           </motion.div>
 

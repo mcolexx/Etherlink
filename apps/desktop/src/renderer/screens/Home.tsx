@@ -14,6 +14,9 @@ import {
   LaptopIcon,
   ProgressSlotButton,
   ShieldIcon,
+  SPRING,
+  SPRING_BOUNCY,
+  SPRING_SOFT,
   StatusDot,
 } from "../ui.js";
 
@@ -26,14 +29,26 @@ function LinkConnector({ connected, searching }: { connected: boolean; searching
           className="absolute inset-x-0 top-1/2 h-px origin-left -translate-y-1/2 bg-ink/45"
           initial={{ scaleX: 0 }}
           animate={{ scaleX: 1 }}
-          transition={{ duration: 0.4, ease: EASE }}
+          transition={{ duration: 0.5, ease: EASE }}
         />
       )}
-      <div className="relative z-10 flex items-center gap-2 rounded-[6px] border border-ink/10 bg-surface px-2 py-1.5">
+      {connected && (
+        <>
+          <span className="el-packet absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />
+          <span className="el-packet el-packet-late absolute top-1/2 size-1 -translate-y-1/2 rounded-full bg-accent/70" />
+        </>
+      )}
+      <motion.div
+        key={connected ? "connected" : "waiting"}
+        initial={{ scale: 0.88 }}
+        animate={{ scale: 1 }}
+        transition={SPRING_BOUNCY}
+        className="relative z-10 flex items-center gap-2 rounded-[6px] border border-ink/10 bg-surface px-2 py-1.5"
+      >
         <StatusDot tone={connected ? "good" : "muted"} live={searching} />
         <CableIcon className={`size-4 ${connected ? "text-accent" : "text-subtle"}`} />
         <StatusDot tone={connected ? "good" : "muted"} />
-      </div>
+      </motion.div>
     </div>
   );
 }
@@ -49,8 +64,6 @@ function PeerPicker({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef(new Map<string, HTMLButtonElement>());
-  const previousIndex = useRef(peers.findIndex((peer) => peer.deviceId === selectedPeerId));
-  const [direction, setDirection] = useState<"left" | "right">("right");
   const [box, setBox] = useState<{
     left: number;
     rightEdge: number;
@@ -102,14 +115,12 @@ function PeerPicker({
         className="relative inline-flex rounded-[10px] border border-ink/10 bg-raised p-1"
       >
         {box && activeIndex >= 0 && (
-          <span
+          <motion.span
             aria-hidden="true"
+            initial={false}
+            animate={{ left: box.left, right: box.width - box.rightEdge }}
+            transition={SPRING}
             className="absolute top-1 bottom-1 rounded-[6px] border border-ink/10 bg-surface"
-            style={{
-              left: box.left,
-              right: box.width - box.rightEdge,
-              transition: `left ${direction === "right" ? 220 : 140}ms var(--ease), right ${direction === "right" ? 140 : 220}ms var(--ease)`,
-            }}
           />
         )}
         {peers.map((peer) => {
@@ -123,12 +134,7 @@ function PeerPicker({
               }}
               type="button"
               aria-pressed={active}
-              onClick={() => {
-                const nextIndex = peers.findIndex((item) => item.deviceId === peer.deviceId);
-                setDirection(nextIndex >= previousIndex.current ? "right" : "left");
-                previousIndex.current = nextIndex;
-                onSelect(peer.deviceId);
-              }}
+              onClick={() => onSelect(peer.deviceId)}
               className={`relative z-10 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-sm font-medium transition-colors duration-150 ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 active ? "text-ink" : "text-muted hover:text-ink"
               }`}
@@ -230,7 +236,7 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
       <div className="mx-auto my-auto w-full max-w-5xl px-8 py-6">
         <div className="flex flex-wrap items-end justify-between gap-4" aria-live="polite">
           <div>
-            <h1 className="text-[32px] leading-9 font-medium tracking-[-0.02em] text-ink">
+            <h1 className="font-display text-[34px] leading-[1.08] font-semibold tracking-[-0.025em] text-ink">
               {connected
                 ? `Connected to ${selected.deviceName}`
                 : searching
@@ -272,7 +278,7 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
                 This laptop
               </div>
               <p
-                className="mt-2 truncate text-[22px] leading-7 font-medium text-ink"
+                className="font-display mt-2 truncate text-[22px] leading-7 font-semibold tracking-[-0.01em] text-ink"
                 title={state.local.deviceName}
               >
                 {state.local.deviceName}
@@ -289,7 +295,7 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
                   Other laptop
                 </div>
                 <p
-                  className="mt-2 truncate text-[22px] leading-7 font-medium text-ink"
+                  className="font-display mt-2 truncate text-[22px] leading-7 font-semibold tracking-[-0.01em] text-ink"
                   title={selected.deviceName}
                 >
                   {selected.deviceName}
@@ -319,7 +325,9 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
                   <LaptopIcon className="size-4 text-subtle" />
                   Other laptop
                 </div>
-                <p className="mt-2 text-[22px] leading-7 font-medium text-subtle">Not found yet</p>
+                <p className="font-display mt-2 text-[22px] leading-7 font-semibold tracking-[-0.01em] text-subtle">
+                  Not found yet
+                </p>
                 <p className="mt-1 text-sm text-muted md:ml-auto md:max-w-[260px]">
                   Open EtherLink there and plug in the Ethernet cable.
                 </p>
@@ -362,14 +370,13 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
           {detailsOpen && (
             <motion.div
               key="details"
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.18, ease: EASE }}
-              style={{ transformOrigin: "top left" }}
-              className="mt-1 border-t border-ink/10 pt-4"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ height: SPRING_SOFT, opacity: { duration: 0.18, ease: EASE } }}
+              className="overflow-hidden"
             >
-              <div className="grid gap-5 text-sm sm:grid-cols-3">
+              <div className="mt-1 grid gap-5 border-t border-ink/10 pt-4 text-sm sm:grid-cols-3">
                 <div>
                   <p className="text-[13px] font-medium text-muted">This device</p>
                   <dl className="mt-2 space-y-1.5 text-muted">
@@ -469,8 +476,10 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
           </p>
         )}
 
-        <div
-          className={`mt-3 flex flex-col gap-5 rounded-[12px] border border-dashed px-6 py-5 transition-colors duration-150 ease-standard sm:flex-row sm:items-center sm:justify-between ${
+        <motion.div
+          animate={{ scale: dragging ? 1.008 : 1 }}
+          transition={SPRING}
+          className={`group mt-3 flex flex-col gap-5 rounded-[12px] border border-dashed px-6 py-5 transition-colors duration-150 ease-standard sm:flex-row sm:items-center sm:justify-between ${
             dragging
               ? "border-accent bg-accent/5"
               : selected
@@ -480,7 +489,9 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
         >
           <div className="flex min-w-0 items-start gap-3.5">
             <FolderIcon
-              className={`mt-0.5 size-5 shrink-0 ${selected ? "text-accent" : "text-subtle"}`}
+              className={`mt-0.5 size-5 shrink-0 transition-transform duration-500 ease-spring group-hover:-translate-y-0.5 ${
+                selected ? "text-accent" : "text-subtle"
+              }`}
             />
             <div className="min-w-0">
               <p className="text-[17px] leading-6 font-medium text-ink">
@@ -515,11 +526,11 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
               magnetic
               onClick={() => void choose("folder")}
             >
-              <FolderIcon className="size-4" />
+              <FolderIcon className="size-4 transition-transform duration-500 ease-spring group-hover:-translate-y-0.5" />
               Send folder
             </ProgressSlotButton>
           </div>
-        </div>
+        </motion.div>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, type Transition } from "framer-motion";
 import {
   type ButtonHTMLAttributes,
   type ReactNode,
@@ -11,6 +11,9 @@ import {
 } from "react";
 
 export const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+export const SPRING: Transition = { type: "spring", stiffness: 380, damping: 32, mass: 0.9 };
+export const SPRING_SOFT: Transition = { type: "spring", stiffness: 260, damping: 30, mass: 0.9 };
+export const SPRING_BOUNCY: Transition = { type: "spring", stiffness: 520, damping: 24, mass: 0.7 };
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 type ButtonSize = "sm" | "md";
@@ -81,7 +84,7 @@ export function Button({
         onBlur?.(event);
         resetPull();
       }}
-      className={`el-button inline-flex cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-transparent font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-raised disabled:text-subtle ${BUTTON_SIZES[size]} ${BUTTON_VARIANTS[variant]} ${className}`}
+      className={`el-button group inline-flex cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-transparent font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-raised disabled:text-subtle ${BUTTON_SIZES[size]} ${BUTTON_VARIANTS[variant]} ${className}`}
       {...props}
     >
       <span className="el-button-label inline-flex items-center justify-center gap-2">
@@ -380,6 +383,35 @@ export function CheckIcon(props: IconProps) {
     <IconBase {...props}>
       <path d="m5 12.5 4.4 4.4L19 7.3" />
     </IconBase>
+  );
+}
+
+export function SuccessMark({ className = "" }: { className?: string }) {
+  return (
+    <span
+      className={`relative inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-good/10 ${className}`}
+    >
+      <motion.svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="size-5 text-good"
+        initial={{ scale: 0.5, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={SPRING_BOUNCY}
+      >
+        <motion.path
+          d="m5.5 12.6 4.2 4.2 8.8-9"
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: 0.45, ease: EASE, delay: 0.12 }}
+        />
+      </motion.svg>
+    </span>
   );
 }
 

@@ -8,7 +8,7 @@ import { CompleteScreen, ProblemScreen } from "./screens/Result.js";
 import { SettingsSheet } from "./screens/Settings.js";
 import { TransferScreen } from "./screens/Transfer.js";
 import { startBridge, useUi } from "./store.js";
-import { Button, Card, EASE, GearIcon, Logo, StatusDot } from "./ui.js";
+import { Button, Card, EASE, GearIcon, Logo, SPRING, StatusDot } from "./ui.js";
 
 function screenKey(state: AppStateSnapshot): string {
   if (state.phase === "offered") {
@@ -39,7 +39,9 @@ function AppSkeleton() {
         <div className="flex items-center gap-3">
           <Logo className="h-8 w-8" />
           <div>
-            <p className="text-[17px] leading-5 font-medium text-ink">EtherLink</p>
+            <p className="font-display text-[18px] leading-5 font-semibold tracking-[-0.02em] text-ink">
+              Ether<span className="text-accent">Link</span>
+            </p>
             <p className="text-[13px] leading-4 text-muted">Encrypted over Ethernet</p>
           </div>
         </div>
@@ -87,10 +89,10 @@ function Toast() {
           <motion.div
             role="status"
             aria-live="polite"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.16, ease: EASE }}
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98, transition: { duration: 0.14, ease: EASE } }}
+            transition={SPRING}
             className="pointer-events-auto max-w-lg rounded-[10px] bg-ink px-4 py-2.5 text-center text-sm leading-5 text-white"
           >
             {toast}
@@ -113,7 +115,7 @@ export default function App() {
   }, []);
 
   return (
-    <MotionConfig reducedMotion="user" transition={{ ease: EASE, duration: 0.2 }}>
+    <MotionConfig reducedMotion="user" transition={SPRING}>
       <AnimatePresence mode="wait" initial={false}>
         {!state ? (
           <motion.div
@@ -153,7 +155,9 @@ export default function App() {
               <div className="flex min-w-0 items-center gap-3">
                 <Logo className="h-8 w-8 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-[17px] leading-5 font-medium text-ink">EtherLink</p>
+                  <p className="font-display text-[18px] leading-5 font-semibold tracking-[-0.02em] text-ink">
+                    Ether<span className="text-accent">Link</span>
+                  </p>
                   <p className="text-[13px] leading-4 text-muted">Encrypted over Ethernet</p>
                 </div>
               </div>
@@ -170,7 +174,7 @@ export default function App() {
                   onClick={() => setSettingsOpen(true)}
                   aria-label="Open settings"
                 >
-                  <GearIcon className="size-4" />
+                  <GearIcon className="size-4 transition-transform duration-500 ease-spring group-hover:rotate-45" />
                   Settings
                 </Button>
               </div>
@@ -180,9 +184,9 @@ export default function App() {
               <motion.div
                 key={screenKey(state)}
                 className="flex min-h-full w-full flex-1 flex-col"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, ease: EASE }}
+                initial={{ opacity: 0, y: 10, scale: 0.995 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={SPRING}
               >
                 {screenFor(state)}
               </motion.div>
@@ -192,7 +196,7 @@ export default function App() {
               {settingsOpen && (
                 <motion.div
                   key="settings"
-                  className="fixed inset-0 z-40"
+                  className="fixed inset-0 z-40 flex justify-end"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
