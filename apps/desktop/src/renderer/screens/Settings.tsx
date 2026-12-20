@@ -2,6 +2,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { AppStateSnapshot } from "../../shared/state.js";
 import { runAction, useUi } from "../store.js";
+import type { ThemeId } from "../theme.js";
 import {
   Button,
   CloseIcon,
@@ -10,8 +11,105 @@ import {
   ShieldIcon,
   SPRING_BOUNCY,
   SPRING_SOFT,
-  StatusDot,
 } from "../ui.js";
+
+const THEME_OPTIONS: {
+  id: ThemeId;
+  label: string;
+  wall: string;
+  panel: string;
+  line: string;
+  ink: string;
+  accent: string;
+}[] = [
+  {
+    id: "light",
+    label: "Light",
+    wall: "#eef0f3",
+    panel: "#ffffff",
+    line: "#d7dbe0",
+    ink: "#15181c",
+    accent: "#0063cc",
+  },
+  {
+    id: "dark",
+    label: "Dark",
+    wall: "#0e1114",
+    panel: "#232930",
+    line: "#333b44",
+    ink: "#eef1f4",
+    accent: "#2f7fe6",
+  },
+  {
+    id: "light-glass",
+    label: "Light glass",
+    wall: "linear-gradient(140deg, #d3e1f5, #f6f8fc 55%, #cfdcee)",
+    panel: "rgba(255, 255, 255, 0.66)",
+    line: "rgba(255, 255, 255, 0.85)",
+    ink: "#15181c",
+    accent: "#0063cc",
+  },
+  {
+    id: "dark-glass",
+    label: "Dark glass",
+    wall: "linear-gradient(140deg, #1d3860, #0c1118 55%, #142338)",
+    panel: "rgba(30, 37, 46, 0.62)",
+    line: "rgba(255, 255, 255, 0.22)",
+    ink: "#f2f5f8",
+    accent: "#3d8bea",
+  },
+];
+
+function ThemePicker() {
+  const theme = useUi((store) => store.theme);
+  const setTheme = useUi((store) => store.setTheme);
+  return (
+    <div role="radiogroup" aria-label="Theme" className="mt-3 grid grid-cols-2 gap-2.5">
+      {THEME_OPTIONS.map((option) => {
+        const active = option.id === theme;
+        return (
+          <label
+            key={option.id}
+            className={`block cursor-pointer rounded-[16px] border p-2 transition-colors duration-150 ease-standard focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-2 focus-within:ring-offset-surface ${
+              active ? "border-accent bg-accent/5" : "border-ink/10 bg-raised/60 hover:bg-raised"
+            }`}
+          >
+            <input
+              type="radio"
+              name="etherlink-theme"
+              value={option.id}
+              checked={active}
+              onChange={() => setTheme(option.id)}
+              className="sr-only"
+            />
+            <span
+              aria-hidden="true"
+              className="block h-[54px] w-full overflow-hidden rounded-[10px] border border-ink/10"
+              style={{ background: option.wall }}
+            >
+              <span
+                className="mt-2.5 ml-2.5 flex h-full w-[70%] flex-col gap-1.5 rounded-t-[8px] border p-2"
+                style={{ background: option.panel, borderColor: option.line }}
+              >
+                <span
+                  className="block h-1.5 w-9 rounded-full"
+                  style={{ background: option.accent }}
+                />
+                <span
+                  className="block h-1.5 w-14 rounded-full opacity-50"
+                  style={{ background: option.ink }}
+                />
+              </span>
+            </span>
+            <span className="mt-2 block px-0.5 text-[13px] leading-4 font-medium text-ink">
+              {option.label}
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
 
 function Switch({
   checked,
@@ -183,7 +281,7 @@ export function SettingsSheet({
         type="button"
         aria-label="Close settings"
         onClick={onClose}
-        className="absolute inset-0 cursor-default bg-ink/20"
+        className="absolute inset-0 cursor-default bg-scrim"
       />
       <motion.aside
         ref={asideRef}
@@ -195,31 +293,43 @@ export function SettingsSheet({
         animate={{ x: 0 }}
         exit={{ x: "104%" }}
         transition={SPRING_SOFT}
-        className="el-sheet-shadow relative z-10 ml-auto flex h-full w-full max-w-md flex-col border-l border-ink/10 bg-surface outline-none"
+        className="el-panel el-squircle-sheet el-sheet-shadow relative z-10 ml-auto flex h-full w-full max-w-md flex-col border-l border-ink/10 bg-surface outline-none"
       >
         <header className="flex items-center justify-between border-b border-ink/10 px-6 py-4">
           <div>
             <h2 className="font-display text-[22px] leading-7 font-semibold tracking-[-0.015em] text-ink">
               Settings
             </h2>
-            <p className="mt-0.5 text-[13px] text-muted">Device, receiving, and paired laptops</p>
+            <p className="mt-0.5 text-[13px] text-muted">
+              Appearance, device, receiving, and paired laptops
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="flex size-9 cursor-pointer items-center justify-center rounded-[8px] text-muted transition-colors duration-150 ease-standard hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="flex size-9 cursor-pointer items-center justify-center rounded-[10px] text-muted transition-colors duration-150 ease-standard hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <CloseIcon className="size-5" />
           </button>
         </header>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+        <div className="flex-1 space-y-7 overflow-y-auto px-6 py-5">
           {locked && (
             <p className="border-l-2 border-warn pl-3 text-sm leading-5 text-warn">
               Finish the current transfer to change settings.
             </p>
           )}
+
+          <Section title="Appearance">
+            <div className="border-b border-ink/8 py-3">
+              <p className="text-sm font-medium text-ink">Theme</p>
+              <p className="mt-0.5 text-[13px] leading-5 text-muted">
+                Glass adds blur and depth to the window.
+              </p>
+              <ThemePicker />
+            </div>
+          </Section>
 
           <Section title="This device">
             <form onSubmit={(event) => void saveName(event)} className="border-b border-ink/8 py-3">
@@ -234,7 +344,7 @@ export function SettingsSheet({
                   maxLength={255}
                   disabled={locked}
                   onChange={(event) => setDeviceName(event.target.value)}
-                  className="min-h-10 min-w-0 flex-1 rounded-[8px] border border-ink/12 bg-surface px-3 text-sm text-ink outline-none transition-colors duration-150 ease-standard focus:border-accent focus:ring-2 focus:ring-accent/25 disabled:opacity-50"
+                  className="min-h-10 min-w-0 flex-1 rounded-[10px] border border-ink/12 bg-surface px-3 text-sm text-ink outline-none transition-colors duration-150 ease-standard focus:border-accent focus:ring-2 focus:ring-accent/25 disabled:opacity-50"
                 />
                 <Button
                   type="submit"
@@ -337,16 +447,15 @@ export function SettingsSheet({
           <Section title="Diagnostics">
             <div className="flex items-center justify-between gap-3 border-b border-ink/8 py-3">
               <p className="text-sm font-medium text-ink">Firewall rule</p>
-              <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
-                <StatusDot
-                  tone={
-                    state.firewallPresent === true
-                      ? "good"
-                      : state.firewallPresent === false
-                        ? "warn"
-                        : "muted"
-                  }
-                />
+              <span
+                className={`text-[13px] font-medium ${
+                  state.firewallPresent === true
+                    ? "text-good"
+                    : state.firewallPresent === false
+                      ? "text-warn"
+                      : "text-muted"
+                }`}
+              >
                 {state.firewallPresent === true
                   ? "Found"
                   : state.firewallPresent === false

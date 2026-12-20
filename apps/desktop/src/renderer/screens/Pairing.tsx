@@ -38,7 +38,7 @@ export function PairingScreen({ state }: { state: AppStateSnapshot }) {
           </p>
 
           <motion.div
-            className="mt-6 rounded-[12px] border border-ink/10 bg-raised px-6 py-6 text-center"
+            className="mt-6 rounded-[18px] border border-ink/10 bg-raised px-6 py-6 text-center"
             initial={{ opacity: 0, scale: 0.985 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.24, ease: EASE }}

@@ -78,7 +78,7 @@ function createWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 660,
     show: false,
-    backgroundColor: "#f5f5f7",
+    backgroundColor: "#f2f3f5",
     title: "EtherLink",
     autoHideMenuBar: true,
     webPreferences: {

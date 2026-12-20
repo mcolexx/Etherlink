@@ -96,7 +96,7 @@ export function Button({
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-[12px] border border-ink/10 bg-surface ${className}`}>
+    <section className={`el-panel el-squircle border border-ink/10 bg-surface ${className}`}>
       {children}
     </section>
   );
@@ -131,13 +131,14 @@ export function Tag({
   className = "",
 }: {
   children: ReactNode;
-  tone?: "neutral" | "warn" | "good";
+  tone?: "neutral" | "warn" | "good" | "accent";
   className?: string;
 }) {
   const tones = {
     neutral: "bg-raised text-muted",
     warn: "bg-warn/10 text-warn",
     good: "bg-good/10 text-good",
+    accent: "bg-accent/10 text-accent",
   };
   return (
     <span

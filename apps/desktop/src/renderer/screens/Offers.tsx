@@ -47,7 +47,7 @@ export function IncomingOfferScreen({ state }: { state: AppStateSnapshot }) {
                   </span>
                 )}
               </div>
-              <h1 className="font-display mt-1 text-[28px] leading-[1.12] font-semibold tracking-[-0.02em] text-ink">
+              <h1 className="font-display mt-1 text-[30px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink">
                 {offer.deviceName} wants to send {offer.fileCount}{" "}
                 {offer.fileCount === 1 ? "file" : "files"}
               </h1>
@@ -136,7 +136,7 @@ export function SendReviewScreen({ state }: { state: AppStateSnapshot }) {
       <div className="mx-auto my-auto w-full max-w-3xl px-8 py-8">
         <div className="mb-5">
           <p className="text-[13px] text-muted">Review before sending</p>
-          <h1 className="font-display mt-1 text-[32px] leading-[1.1] font-semibold tracking-[-0.025em] text-ink">
+          <h1 className="font-display mt-1 text-[30px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink">
             Send {review.rootName}
           </h1>
           <p className="mt-1.5 text-[15px] leading-6 text-muted">

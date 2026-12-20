@@ -9,7 +9,7 @@ import {
 } from "../../shared/format.js";
 import type { AppStateSnapshot } from "../../shared/state.js";
 import { runAction } from "../store.js";
-import { Card, HoldButton, SPRING, StatusDot } from "../ui.js";
+import { AlertIcon, Card, HoldButton, SPRING } from "../ui.js";
 
 export function TransferScreen({ state }: { state: AppStateSnapshot }) {
   const progress = state.progress;
@@ -55,7 +55,7 @@ export function TransferScreen({ state }: { state: AppStateSnapshot }) {
       <div className="mx-auto my-auto w-full max-w-3xl px-8 py-8">
         <div className="mb-5">
           <p className="text-[13px] text-muted">{sending ? "Sending" : "Receiving"}</p>
-          <h1 className="font-display mt-1 text-[32px] leading-[1.1] font-semibold tracking-[-0.025em] text-ink">
+          <h1 className="font-display mt-1 text-[30px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink">
             {sending ? `Sending to ${progress.peerName}` : `Receiving from ${progress.peerName}`}
           </h1>
           <p className="mt-1.5 text-sm leading-5 text-muted">
@@ -71,7 +71,7 @@ export function TransferScreen({ state }: { state: AppStateSnapshot }) {
               className="mb-6 flex items-start gap-2.5 border-b border-ink/10 pb-5 text-sm text-warn"
               role="status"
             >
-              <StatusDot tone="warn" className="mt-1.5" />
+              <AlertIcon className="mt-0.5 size-4 shrink-0" />
               <div>
                 <p className="font-medium">
                   {reconnecting.attempt !== null

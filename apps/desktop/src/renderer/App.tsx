@@ -35,44 +35,44 @@ function AppSkeleton() {
   return (
     <div className="flex h-full flex-col" role="status" aria-busy="true">
       <span className="sr-only">Starting EtherLink</span>
-      <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-ink/10 px-8">
-        <div className="flex items-center gap-3">
-          <Logo className="h-8 w-8" />
-          <div>
-            <p className="font-display text-[18px] leading-5 font-semibold tracking-[-0.02em] text-ink">
-              Ether<span className="text-accent">Link</span>
-            </p>
-            <p className="text-[13px] leading-4 text-muted">Encrypted over Ethernet</p>
+      <header className="shrink-0 pt-4">
+        <div className="mx-auto flex w-full max-w-5xl px-8">
+          <div className="el-bar el-squircle-sm flex h-14 w-full items-center justify-between border border-ink/10 bg-surface px-3">
+            <div className="flex items-center gap-2.5">
+              <Logo className="h-8 w-8" />
+              <p className="font-display text-[18px] leading-5 font-semibold tracking-[-0.02em] text-ink">
+                Ether<span className="text-accent">Link</span>
+              </p>
+            </div>
+            <div className="el-skeleton h-8 w-36 rounded-[10px]" />
           </div>
         </div>
-        <div className="el-skeleton h-8 w-28 rounded-[8px]" />
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-8 pt-6 pb-8">
-        <div className="el-skeleton h-8 w-72 max-w-full rounded-[6px]" />
-        <div className="el-skeleton mt-3 h-4 w-96 max-w-full rounded-[6px]" />
-        <Card className="mt-6 h-[184px] p-6">
-          <div className="grid h-full grid-cols-1 items-center gap-6 md:grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)]">
+        <div className="el-skeleton h-8 w-72 max-w-full rounded-[8px]" />
+        <div className="el-skeleton mt-3 h-4 w-96 max-w-full rounded-[8px]" />
+        <Card className="mt-6 p-7">
+          <div className="grid h-full grid-cols-1 items-center gap-6 md:grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)] md:gap-8">
             <div>
-              <div className="el-skeleton h-4 w-24 rounded-[4px]" />
-              <div className="el-skeleton mt-3 h-6 w-40 max-w-full rounded-[4px]" />
-              <div className="el-skeleton mt-2 h-4 w-48 max-w-full rounded-[4px]" />
+              <div className="el-skeleton h-4 w-24 rounded-[6px]" />
+              <div className="el-skeleton mt-3 h-6 w-40 max-w-full rounded-[6px]" />
+              <div className="el-skeleton mt-2 h-4 w-48 max-w-full rounded-[6px]" />
             </div>
             <div className="hidden h-px bg-ink/10 md:block" />
             <div className="md:text-right">
-              <div className="el-skeleton h-4 w-24 rounded-[4px] md:ml-auto" />
-              <div className="el-skeleton mt-3 h-6 w-40 max-w-full rounded-[4px] md:ml-auto" />
-              <div className="el-skeleton mt-2 h-4 w-48 max-w-full rounded-[4px] md:ml-auto" />
+              <div className="el-skeleton h-4 w-24 rounded-[6px] md:ml-auto" />
+              <div className="el-skeleton mt-3 h-6 w-40 max-w-full rounded-[6px] md:ml-auto" />
+              <div className="el-skeleton mt-2 h-4 w-48 max-w-full rounded-[6px] md:ml-auto" />
             </div>
           </div>
         </Card>
-        <div className="mt-4 flex flex-col gap-5 rounded-[12px] border border-dashed border-line bg-surface/70 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="el-skeleton h-5 w-56 rounded-[4px]" />
-            <div className="el-skeleton mt-2 h-4 w-72 max-w-full rounded-[4px]" />
-          </div>
-          <div className="flex gap-2">
-            <div className="el-skeleton h-10 w-28 rounded-[8px]" />
-            <div className="el-skeleton h-10 w-32 rounded-[8px]" />
+        <div className="el-panel el-squircle-lg mt-5 flex min-h-[260px] flex-col items-center justify-center gap-4 border border-dashed border-line px-8 py-10">
+          <div className="el-skeleton size-10 rounded-[12px]" />
+          <div className="el-skeleton h-6 w-64 max-w-full rounded-[6px]" />
+          <div className="el-skeleton h-4 w-80 max-w-full rounded-[6px]" />
+          <div className="flex gap-2.5">
+            <div className="el-skeleton h-10 w-28 rounded-[10px]" />
+            <div className="el-skeleton h-10 w-32 rounded-[10px]" />
           </div>
         </div>
       </main>
@@ -93,13 +93,56 @@ function Toast() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.98, transition: { duration: 0.14, ease: EASE } }}
             transition={SPRING}
-            className="pointer-events-auto max-w-lg rounded-[10px] bg-ink px-4 py-2.5 text-center text-sm leading-5 text-white"
+            className="pointer-events-auto max-w-lg rounded-[12px] bg-ink px-4 py-2.5 text-center text-sm leading-5 text-canvas"
           >
             {toast}
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function TopBar({ state }: { state: AppStateSnapshot }) {
+  const setSettingsOpen = useUi((store) => store.setSettingsOpen);
+  const searching = state.phase === "searching" || state.phase === "found";
+  return (
+    <header className="shrink-0 pt-4">
+      <div className="mx-auto flex w-full max-w-5xl px-8">
+        <div className="el-bar el-squircle-sm flex h-14 w-full items-center gap-3 border border-ink/10 bg-surface pr-2 pl-3">
+          <div className="flex min-w-0 shrink-0 items-center gap-2.5">
+            <Logo className="h-8 w-8 shrink-0" />
+            <p className="font-display text-[18px] leading-5 font-semibold tracking-[-0.02em] text-ink">
+              Ether<span className="text-accent">Link</span>
+            </p>
+          </div>
+          <div className="ml-auto flex min-w-0 items-center gap-1">
+            <span className="group relative inline-flex min-w-0 items-center gap-2 px-2 py-1.5 text-[13px] leading-5">
+              <StatusDot tone={searching ? "accent" : "good"} live={searching} />
+              <span className="max-w-[220px] truncate font-medium text-ink">
+                {state.local.deviceName}
+              </span>
+              <span className="sr-only">(This PC)</span>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute top-full right-0 z-50 mt-1 translate-y-1 rounded-[8px] bg-ink px-2 py-1 text-xs leading-4 font-medium whitespace-nowrap text-canvas opacity-0 transition duration-150 ease-standard group-hover:translate-y-0 group-hover:opacity-100"
+              >
+                This PC
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Settings"
+              title="Settings"
+              className="group flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[12px] text-muted transition-colors duration-150 ease-standard hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <GearIcon className="size-[18px] transition-transform duration-500 ease-spring group-hover:rotate-45" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
   );
 }
 
@@ -153,34 +196,7 @@ export default function App() {
             animate={{ opacity: 1 }}
             transition={{ duration: 0.22, ease: EASE }}
           >
-            <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-ink/10 px-8">
-              <div className="flex min-w-0 items-center gap-3">
-                <Logo className="h-8 w-8 shrink-0" />
-                <div className="min-w-0">
-                  <p className="font-display text-[18px] leading-5 font-semibold tracking-[-0.02em] text-ink">
-                    Ether<span className="text-accent">Link</span>
-                  </p>
-                  <p className="text-[13px] leading-4 text-muted">Encrypted over Ethernet</p>
-                </div>
-              </div>
-              <div className="flex min-w-0 items-center gap-4">
-                <span className="hidden min-w-0 items-center gap-2 text-[13px] text-muted sm:inline-flex">
-                  <StatusDot tone="good" />
-                  <span className="truncate" title={state.local.deviceName}>
-                    This laptop · {state.local.deviceName}
-                  </span>
-                </span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setSettingsOpen(true)}
-                  aria-label="Open settings"
-                >
-                  <GearIcon className="size-4 transition-transform duration-500 ease-spring group-hover:rotate-45" />
-                  Settings
-                </Button>
-              </div>
-            </header>
+            <TopBar state={state} />
 
             <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
               <motion.div

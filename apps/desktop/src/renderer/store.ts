@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { AppStateSnapshot } from "../shared/state.js";
+import { applyTheme, readStoredTheme, saveTheme, type ThemeId } from "./theme.js";
 
 interface UiState {
   state: AppStateSnapshot | null;
@@ -8,11 +9,13 @@ interface UiState {
   toast: string | null;
   settingsOpen: boolean;
   detailsOpen: boolean;
+  theme: ThemeId;
   setState: (state: AppStateSnapshot) => void;
   showToast: (message: string) => void;
   clearToast: () => void;
   setSettingsOpen: (open: boolean) => void;
   toggleDetails: () => void;
+  setTheme: (theme: ThemeId) => void;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -24,6 +27,7 @@ export const useUi = create<UiState>((set) => ({
   toast: null,
   settingsOpen: false,
   detailsOpen: false,
+  theme: readStoredTheme(),
   setState: (state) => set({ state, loading: false, loadError: null }),
   showToast: (message) => {
     if (toastTimer) clearTimeout(toastTimer);
@@ -36,6 +40,11 @@ export const useUi = create<UiState>((set) => ({
   },
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   toggleDetails: () => set((current) => ({ detailsOpen: !current.detailsOpen })),
+  setTheme: (theme) => {
+    applyTheme(theme);
+    saveTheme(theme);
+    set({ theme });
+  },
 }));
 
 export function cleanError(error: unknown): string {

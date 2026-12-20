@@ -17,7 +17,7 @@ import {
   SPRING,
   SPRING_BOUNCY,
   SPRING_SOFT,
-  StatusDot,
+  Tag,
 } from "../ui.js";
 
 function LinkConnector({ connected, searching }: { connected: boolean; searching: boolean }) {
@@ -26,7 +26,7 @@ function LinkConnector({ connected, searching }: { connected: boolean; searching
       <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-ink/12" />
       {connected && (
         <motion.div
-          className="absolute inset-x-0 top-1/2 h-px origin-left -translate-y-1/2 bg-ink/45"
+          className="absolute inset-x-0 top-1/2 h-px origin-left -translate-y-1/2 bg-accent/70"
           initial={{ scaleX: 0 }}
           animate={{ scaleX: 1 }}
           transition={{ duration: 0.5, ease: EASE }}
@@ -43,11 +43,13 @@ function LinkConnector({ connected, searching }: { connected: boolean; searching
         initial={{ scale: 0.88 }}
         animate={{ scale: 1 }}
         transition={SPRING_BOUNCY}
-        className="relative z-10 flex items-center gap-2 rounded-[6px] border border-ink/10 bg-surface px-2 py-1.5"
+        className="relative z-10 flex size-11 items-center justify-center rounded-[14px] border border-ink/10 bg-surface"
       >
-        <StatusDot tone={connected ? "good" : "muted"} live={searching} />
-        <CableIcon className={`size-4 ${connected ? "text-accent" : "text-subtle"}`} />
-        <StatusDot tone={connected ? "good" : "muted"} />
+        <CableIcon
+          className={`size-[18px] ${connected ? "text-accent" : "text-subtle"} ${
+            searching ? "el-live" : ""
+          }`}
+        />
       </motion.div>
     </div>
   );
@@ -108,11 +110,11 @@ function PeerPicker({
   }, [peers, selectedPeerId]);
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <span className="text-[13px] text-muted">Send to</span>
       <div
         ref={containerRef}
-        className="relative inline-flex rounded-[10px] border border-ink/10 bg-raised p-1"
+        className="relative inline-flex rounded-[13px] border border-ink/10 bg-raised p-1"
       >
         {box && activeIndex >= 0 && (
           <motion.span
@@ -120,7 +122,7 @@ function PeerPicker({
             initial={false}
             animate={{ left: box.left, right: box.width - box.rightEdge }}
             transition={SPRING}
-            className="absolute top-1 bottom-1 rounded-[6px] border border-ink/10 bg-surface"
+            className="absolute top-1 bottom-1 rounded-[9px] border border-ink/10 bg-surface"
           />
         )}
         {peers.map((peer) => {
@@ -135,7 +137,7 @@ function PeerPicker({
               type="button"
               aria-pressed={active}
               onClick={() => onSelect(peer.deviceId)}
-              className={`relative z-10 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-sm font-medium transition-colors duration-150 ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              className={`relative z-10 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-[9px] px-3 text-sm font-medium transition-colors duration-150 ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 active ? "text-ink" : "text-muted hover:text-ink"
               }`}
             >
@@ -233,17 +235,17 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="mx-auto my-auto w-full max-w-5xl px-8 py-6">
+      <div className="mx-auto my-auto flex w-full max-w-5xl flex-col gap-5 px-8 py-7">
         <div className="flex flex-wrap items-end justify-between gap-4" aria-live="polite">
-          <div>
-            <h1 className="font-display text-[34px] leading-[1.08] font-semibold tracking-[-0.025em] text-ink">
+          <div className="min-w-0">
+            <h1 className="font-display text-[30px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink">
               {connected
                 ? `Connected to ${selected.deviceName}`
                 : searching
                   ? "Looking for the other laptop"
                   : "Choose a laptop"}
             </h1>
-            <p className="mt-1.5 max-w-2xl text-[15px] leading-6 text-muted">
+            <p className="mt-2 max-w-2xl text-[15px] leading-6 text-muted">
               {connected
                 ? "Encrypted with TLS 1.3. Nothing lands on a disk without acceptance."
                 : searching
@@ -252,38 +254,34 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
             </p>
           </div>
           {selected ? (
-            <div className="flex items-center gap-3 text-[13px] text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <StatusDot tone={connected ? "good" : "accent"} live={!connected} />
-                {connected ? "Connected" : "Found"}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
+            <div className="flex items-center gap-2.5">
+              <Tag tone={connected ? "good" : "accent"}>{connected ? "Connected" : "Found"}</Tag>
+              <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
                 <CableIcon className="size-4" />
                 {selected.linkSpeedLabel}
               </span>
             </div>
           ) : (
-            <div className="flex items-center gap-2 text-[13px] text-muted">
-              <StatusDot tone="accent" live />
-              <span>Searching Ethernet</span>
-            </div>
+            <Tag>Searching Ethernet</Tag>
           )}
         </div>
 
-        <Card className="mt-6 p-6">
-          <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)] md:gap-6">
+        <Card className="p-6 sm:p-7">
+          <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)] md:gap-8">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-[13px] text-muted">
                 <LaptopIcon className="size-4 text-subtle" />
                 This laptop
               </div>
               <p
-                className="font-display mt-2 truncate text-[22px] leading-7 font-semibold tracking-[-0.01em] text-ink"
+                className="font-display mt-2 truncate text-[24px] leading-8 font-semibold tracking-[-0.015em] text-ink"
                 title={state.local.deviceName}
               >
                 {state.local.deviceName}
               </p>
-              <p className="mt-1 text-sm text-muted">Listening for incoming transfers</p>
+              <p className="mt-1.5 text-sm leading-5 text-muted">
+                Listening for incoming transfers
+              </p>
             </div>
 
             <LinkConnector connected={connected} searching={searching} />
@@ -295,12 +293,12 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
                   Other laptop
                 </div>
                 <p
-                  className="font-display mt-2 truncate text-[22px] leading-7 font-semibold tracking-[-0.01em] text-ink"
+                  className="font-display mt-2 truncate text-[24px] leading-8 font-semibold tracking-[-0.015em] text-ink"
                   title={selected.deviceName}
                 >
                   {selected.deviceName}
                 </p>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted md:justify-end">
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted md:justify-end">
                   <span className="inline-flex items-center gap-1.5">
                     {selected.trusted ? (
                       <>
@@ -325,10 +323,10 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
                   <LaptopIcon className="size-4 text-subtle" />
                   Other laptop
                 </div>
-                <p className="font-display mt-2 text-[22px] leading-7 font-semibold tracking-[-0.01em] text-subtle">
+                <p className="font-display mt-2 text-[24px] leading-8 font-semibold tracking-[-0.015em] text-subtle">
                   Not found yet
                 </p>
-                <p className="mt-1 text-sm text-muted md:ml-auto md:max-w-[260px]">
+                <p className="mt-1.5 text-sm leading-5 text-muted md:ml-auto md:max-w-[260px]">
                   Open EtherLink there and plug in the Ethernet cable.
                 </p>
               </div>
@@ -346,118 +344,122 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
           />
         )}
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={toggleDetails}
-            aria-expanded={detailsOpen}
-            className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[8px] px-2 -ml-2 text-sm font-medium text-accent transition-colors duration-150 ease-standard hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            {detailsOpen ? "Hide details" : "Show details"}
-            <ChevronDownIcon
-              className={`size-4 transition-transform duration-150 ease-standard ${detailsOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-          {!hasAdapter && (
-            <span className="inline-flex items-center gap-1.5 text-[13px] text-warn">
-              <AlertIcon className="size-4" />
-              No wired Ethernet adapter found. Plug in the cable.
-            </span>
-          )}
-        </div>
-
-        <AnimatePresence initial={false}>
-          {detailsOpen && (
-            <motion.div
-              key="details"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ height: SPRING_SOFT, opacity: { duration: 0.18, ease: EASE } }}
-              className="overflow-hidden"
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={toggleDetails}
+              aria-expanded={detailsOpen}
+              className="-ml-2 inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[10px] px-2 text-sm font-medium text-accent transition-colors duration-150 ease-standard hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <div className="mt-1 grid gap-5 border-t border-ink/10 pt-4 text-sm sm:grid-cols-3">
-                <div>
-                  <p className="text-[13px] font-medium text-muted">This device</p>
-                  <dl className="mt-2 space-y-1.5 text-muted">
-                    <div className="flex justify-between gap-3">
-                      <dt className="shrink-0 whitespace-nowrap">Device ID</dt>
-                      <dd
-                        className="min-w-0 truncate font-mono text-xs text-ink"
-                        title={state.local.deviceId}
-                      >
-                        {state.local.deviceId}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="shrink-0 whitespace-nowrap">Receive folder</dt>
-                      <dd className="min-w-0 truncate text-ink" title={state.local.receiveDir}>
-                        {state.local.receiveDir}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="shrink-0 whitespace-nowrap">Protocol</dt>
-                      <dd className="font-mono text-xs text-ink">v{state.protocolVersion}</dd>
-                    </div>
-                  </dl>
-                </div>
-                <div>
-                  <p className="text-[13px] font-medium text-muted">Peer details</p>
-                  {selected ? (
+              {detailsOpen ? "Hide details" : "Show details"}
+              <ChevronDownIcon
+                className={`size-4 transition-transform duration-200 ease-standard ${
+                  detailsOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {!hasAdapter && (
+              <span className="inline-flex items-center gap-1.5 text-[13px] text-warn">
+                <AlertIcon className="size-4" />
+                No wired Ethernet adapter found. Plug in the cable.
+              </span>
+            )}
+          </div>
+
+          <AnimatePresence initial={false}>
+            {detailsOpen && (
+              <motion.div
+                key="details"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ height: SPRING_SOFT, opacity: { duration: 0.18, ease: EASE } }}
+                className="overflow-hidden"
+              >
+                <div className="mt-2 grid gap-6 border-t border-ink/10 pt-5 text-sm sm:grid-cols-3">
+                  <div>
+                    <p className="text-[13px] font-medium text-muted">This device</p>
                     <dl className="mt-2 space-y-1.5 text-muted">
-                      <div className="flex justify-between gap-3">
-                        <dt className="shrink-0 whitespace-nowrap">Address</dt>
-                        <dd
-                          className="min-w-0 truncate font-mono text-xs text-ink"
-                          title={selected.address}
-                        >
-                          {selected.address}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-3">
-                        <dt className="shrink-0 whitespace-nowrap">Port</dt>
-                        <dd className="font-mono text-xs text-ink">{selected.transferPort}</dd>
-                      </div>
                       <div className="flex justify-between gap-3">
                         <dt className="shrink-0 whitespace-nowrap">Device ID</dt>
                         <dd
                           className="min-w-0 truncate font-mono text-xs text-ink"
-                          title={selected.deviceId}
+                          title={state.local.deviceId}
                         >
-                          {selected.deviceId}
+                          {state.local.deviceId}
                         </dd>
                       </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="shrink-0 whitespace-nowrap">Receive folder</dt>
+                        <dd className="min-w-0 truncate text-ink" title={state.local.receiveDir}>
+                          {state.local.receiveDir}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="shrink-0 whitespace-nowrap">Protocol</dt>
+                        <dd className="font-mono text-xs text-ink">v{state.protocolVersion}</dd>
+                      </div>
                     </dl>
-                  ) : (
-                    <p className="mt-2 text-muted">No peer discovered yet.</p>
-                  )}
+                  </div>
+                  <div>
+                    <p className="text-[13px] font-medium text-muted">Peer details</p>
+                    {selected ? (
+                      <dl className="mt-2 space-y-1.5 text-muted">
+                        <div className="flex justify-between gap-3">
+                          <dt className="shrink-0 whitespace-nowrap">Address</dt>
+                          <dd
+                            className="min-w-0 truncate font-mono text-xs text-ink"
+                            title={selected.address}
+                          >
+                            {selected.address}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <dt className="shrink-0 whitespace-nowrap">Port</dt>
+                          <dd className="font-mono text-xs text-ink">{selected.transferPort}</dd>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <dt className="shrink-0 whitespace-nowrap">Device ID</dt>
+                          <dd
+                            className="min-w-0 truncate font-mono text-xs text-ink"
+                            title={selected.deviceId}
+                          >
+                            {selected.deviceId}
+                          </dd>
+                        </div>
+                      </dl>
+                    ) : (
+                      <p className="mt-2 text-muted">No peer discovered yet.</p>
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-[13px] font-medium text-muted">Network adapters</p>
+                    {wiredAdapters.length === 0 ? (
+                      <p className="mt-2 leading-5 text-muted">
+                        No wired Ethernet adapter with an IPv6 link-local address was found.
+                      </p>
+                    ) : (
+                      <ul className="mt-2 space-y-1.5 text-muted">
+                        {wiredAdapters.map((adapter) => (
+                          <li key={adapter.name}>
+                            <p className="text-ink">{adapter.name}</p>
+                            <p className="font-mono text-xs text-subtle">
+                              {adapter.address ?? "no link-local"} · {adapter.linkSpeedLabel}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <p className="text-[13px] font-medium text-muted">Network adapters</p>
-                  {wiredAdapters.length === 0 ? (
-                    <p className="mt-2 leading-5 text-muted">
-                      No wired Ethernet adapter with an IPv6 link-local address was found.
-                    </p>
-                  ) : (
-                    <ul className="mt-2 space-y-1.5 text-muted">
-                      {wiredAdapters.map((adapter) => (
-                        <li key={adapter.name}>
-                          <p className="text-ink">{adapter.name}</p>
-                          <p className="font-mono text-xs text-subtle">
-                            {adapter.address ?? "no link-local"} · {adapter.linkSpeedLabel}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         {slow && selected && (
-          <p className="mt-3 flex items-start gap-2 text-sm text-warn">
+          <p className="flex items-start gap-2 text-sm text-warn">
             <AlertIcon className="mt-0.5 size-4 shrink-0" />
             <span>
               Slow link ({selected.linkSpeedLabel}). Transfers will be slow. Use a gigabit cable and
@@ -467,7 +469,7 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
         )}
 
         {state.firewallPresent === false && (
-          <p className="mt-2 flex items-start gap-2 text-sm text-muted">
+          <p className="flex items-start gap-2 text-sm text-muted">
             <ShieldIcon className="mt-0.5 size-4 shrink-0 text-warn" />
             <span>
               The EtherLink firewall rule is not found. Incoming transfers may be blocked on this
@@ -477,39 +479,37 @@ export function HomeScreen({ state }: { state: AppStateSnapshot }) {
         )}
 
         <motion.div
-          animate={{ scale: dragging ? 1.008 : 1 }}
+          animate={{ scale: dragging ? 1.006 : 1 }}
           transition={SPRING}
-          className={`group mt-3 flex flex-col gap-5 rounded-[12px] border border-dashed px-6 py-5 transition-colors duration-150 ease-standard sm:flex-row sm:items-center sm:justify-between ${
+          className={`el-panel el-squircle-lg group flex min-h-[260px] flex-col items-center justify-center gap-4 border border-dashed px-8 py-10 text-center transition-colors duration-150 ease-standard ${
             dragging
               ? "border-accent bg-accent/5"
               : selected
                 ? "border-line bg-surface"
-                : "border-ink/12 bg-surface/70"
+                : "border-ink/15 bg-surface/70"
           }`}
         >
-          <div className="flex min-w-0 items-start gap-3.5">
-            <FolderIcon
-              className={`mt-0.5 size-5 shrink-0 transition-transform duration-500 ease-spring group-hover:-translate-y-0.5 ${
-                selected ? "text-accent" : "text-subtle"
-              }`}
-            />
-            <div className="min-w-0">
-              <p className="text-[17px] leading-6 font-medium text-ink">
-                {selected ? "Drop a file or folder here" : "Waiting for the other laptop"}
+          <FolderIcon
+            className={`size-10 shrink-0 transition-transform duration-500 ease-spring group-hover:-translate-y-1 ${
+              selected ? "text-accent" : "text-subtle"
+            }`}
+          />
+          <div className="max-w-lg">
+            <p className="font-display text-[24px] leading-8 font-semibold tracking-[-0.015em] text-ink">
+              {selected ? "Drop a file or folder here" : "Waiting for the other laptop"}
+            </p>
+            <p className="mt-2 text-[15px] leading-6 text-muted">
+              {selected
+                ? "Or choose what to send. EtherLink scans it first and shows anything it will skip."
+                : "The send buttons unlock when a laptop appears on the Ethernet cable."}
+            </p>
+            {selected && (
+              <p className="mt-2 truncate text-[13px] text-subtle" title={state.local.receiveDir}>
+                Incoming files save to {state.local.receiveDir}
               </p>
-              <p className="mt-1 max-w-md text-sm leading-5 text-muted">
-                {selected
-                  ? "Or choose what to send. EtherLink scans it first and shows anything it will skip."
-                  : "The send buttons unlock when a laptop appears on the Ethernet cable."}
-              </p>
-              {selected && (
-                <p className="mt-1.5 truncate text-xs text-subtle" title={state.local.receiveDir}>
-                  Incoming files save to {state.local.receiveDir}
-                </p>
-              )}
-            </div>
+            )}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
             <Button
               variant="secondary"
               disabled={!selected || scanning !== null}

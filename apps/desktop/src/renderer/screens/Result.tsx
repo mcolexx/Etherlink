@@ -134,7 +134,7 @@ export function ProblemScreen({ state }: { state: AppStateSnapshot }) {
             <AlertIcon className="mt-1 size-5 shrink-0 text-warn" />
             <div className="min-w-0">
               <p className="text-[13px] text-muted">Transfer stopped</p>
-              <h1 className="font-display mt-1 text-[28px] leading-[1.15] font-semibold tracking-[-0.02em] text-ink">
+              <h1 className="font-display mt-1 text-[30px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink">
                 {problem.title}
               </h1>
               <p className="mt-2 text-[15px] leading-6 text-muted">{problem.message}</p>
