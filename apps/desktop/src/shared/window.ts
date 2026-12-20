@@ -3,7 +3,7 @@
  * All values are DIPs (device-independent pixels), the unit Electron uses for window bounds.
  */
 export const FLYOUT_WINDOW = {
-  width: 400,
+  width: 800,
   height: 600,
   /** Height of the Window Controls Overlay and the custom title bar row. */
   titleBarHeight: 46,
