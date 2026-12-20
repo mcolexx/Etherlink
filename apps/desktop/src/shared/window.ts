@@ -4,7 +4,7 @@
  */
 export const FLYOUT_WINDOW = {
   width: 800,
-  height: 600,
+  height: 720,
   /** Height of the Window Controls Overlay and the custom title bar row. */
   titleBarHeight: 46,
   /** Space between the window and the taskbar edge or tray anchor. */

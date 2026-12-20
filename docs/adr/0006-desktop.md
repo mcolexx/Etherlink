@@ -88,7 +88,7 @@ clear problem states.
    auto-update, and website are Phase 7. Pause is not implemented because the
    engine has no pause/resume-offset mechanism; Cancel works in both
    directions. Send-by-manual-address is not exposed; sending uses discovery.
-10. **Compact flyout shell (2026-12-20).** The window is a fixed 800 x 600
+10. **Compact flyout shell (2026-12-20).** The window is a fixed 800 x 720
     flyout. All tunable numbers live in `src/shared/window.ts`. It uses
     `titleBarStyle: "hidden"` with `titleBarOverlay` for native minimize and
     close controls, and `resizable`, `maximizable`, and `fullscreenable` are
@@ -107,9 +107,8 @@ clear problem states.
     focuses the existing window. Hide-on-blur is a setting, on by default, and
     skips active transfers, pairing prompts, incoming offers, and open native
     dialogs.
-    The React content layout still targets the old wide window. At 800 x 600
-    the screens wrap and scroll inside the window; Phase 2 should retune the
-    content density for the flyout height.
+    The home screen fits at 800 x 720 with no scrollbar. The long Settings
+    panel still scrolls; Phase 2 should retune its content density.
 
 ## Consequences
 
@@ -123,9 +122,9 @@ clear problem states.
 - Tamper in transit fails at once with `tls_error` in the desktop UI through
   the same problem mapping.
 - Pause and offset-based resume for a single huge file stay future work.
-- The compact flyout keeps the wide-content layout for now. Screens scroll
-  or wrap at 800 x 600. Phase 2 must retune screen paddings and vertical
-  density for the flyout.
+- The compact flyout keeps the wide-content layout for now. The home screen
+  fits at 800 x 720. Settings still scrolls because it has many sections;
+  Phase 2 must retune its content density.
 - The UI has not been visually reviewed by a person yet; automated checks and
   the hidden Electron smoke test only prove it builds, loads, and receives
   state through the preload bridge.
@@ -149,8 +148,9 @@ clear problem states.
   cancel during an active transfer keeps the completed file, removes the
   partial file, clears the journal, and ends both sides with `cancelled`.
 - Compact flyout check on Windows (Electron 45.3.2): a built run measured
-  `innerWidth`/`innerHeight` 800 x 600, no horizontal page overflow, a
-  709 x 46 Window Controls Overlay with 91 px reserved in the header, and no
+  `innerWidth`/`innerHeight` 800 x 720, no horizontal page overflow, no
+  vertical scroll on the home screen, a 709 x 46 Window Controls Overlay
+  with 91 px reserved in the header, and no
   thick frame or maximize box while minimize stays enabled. Light and dark
   native title bars matched their header colors. `WM_CLOSE` hid the window to
   the tray while the process stayed alive, and a second launch restored it.
